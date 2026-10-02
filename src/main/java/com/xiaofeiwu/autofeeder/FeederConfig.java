@@ -18,8 +18,14 @@ public final class FeederConfig {
     public static final ForgeConfigSpec.IntValue MACHINE_INTERVAL_TICKS;
     public static final ForgeConfigSpec.IntValue MACHINE_MAX_PER_CYCLE;
     public static final ForgeConfigSpec.IntValue FISHER_INTERVAL_TICKS;
+    public static final ForgeConfigSpec.IntValue FISHER_SEATED_INTERVAL_TICKS;
     public static final ForgeConfigSpec.IntValue FISHER_MIN_WATER;
     public static final ForgeConfigSpec.IntValue FISHER_RANGE;
+    public static final ForgeConfigSpec.IntValue AUTO_DOOR_RADIUS;
+    public static final ForgeConfigSpec.IntValue AUTO_DOOR_BACK_RADIUS;
+    public static final ForgeConfigSpec.DoubleValue AUTO_DOOR_CLOSE_MARGIN;
+    public static final ForgeConfigSpec.IntValue MUTE_RADIUS;
+    public static final ForgeConfigSpec.IntValue MUTES_PER_POTION;
     public static final ForgeConfigSpec.BooleanValue COLLECT_XP;
     public static final ForgeConfigSpec.IntValue MAX_STORED_XP;
 
@@ -44,12 +50,27 @@ public final class FeederConfig {
                 .defineInRange("machineIntervalTicks", 100, 20, 1200);
         MACHINE_MAX_PER_CYCLE = b.comment("At most this many animals are shorn / milked per round.")
                 .defineInRange("machineMaxPerCycle", 4, 1, 16);
-        FISHER_INTERVAL_TICKS = b.comment("Ticks between two catches of the auto fisher (600 = 30 s). Each level of Lure on the rod shortens it by 100 ticks, never below 100.")
-                .defineInRange("fisherIntervalTicks", 600, 100, 24000);
+        FISHER_INTERVAL_TICKS = b.comment("Ticks between two catches of the auto fisher on its own (500 = 25 s). Each level of Lure on the rod shortens it by 100 ticks, never below 100.")
+                .defineInRange("fisherIntervalTicks", 500, 100, 24000);
+        FISHER_SEATED_INTERVAL_TICKS = b.comment("The same while somebody sits on its stool (200 = 10 s). Lure shortens it too.")
+                .defineInRange("fisherSeatedIntervalTicks", 200, 100, 24000);
         FISHER_MIN_WATER = b.comment("The fisher only works when at least this many water blocks are within its range.")
                 .defineInRange("fisherMinWater", 9, 1, 200);
         FISHER_RANGE = b.comment("Horizontal radius (blocks) in which the fisher looks for water; it also looks 3 blocks down.")
                 .defineInRange("fisherRange", 3, 1, 8);
+        AUTO_DOOR_RADIUS = b.comment("An automatic door or gate opens when a player comes within this many blocks, and closes again "
+                        + "once every player is at least 1.5 blocks further away.")
+                .defineInRange("autoDoorRadius", 2, 1, 8);
+        AUTO_DOOR_BACK_RADIUS = b.comment("On the BACK of an automatic door (the side it faces when placed, i.e. the inside of a house), "
+                        + "a player only opens it from this close. Keeps the door shut in a small house.")
+                .defineInRange("autoDoorBackRadius", 1, 0, 8);
+        AUTO_DOOR_CLOSE_MARGIN = b.comment("An automatic door closes once every player is this many blocks further away than the distance that "
+                        + "opens it. 0 closes it as soon as they are out of reach; raise it if it flutters when somebody stands on the edge.")
+                .defineInRange("autoDoorCloseMargin", 0.0, 0.0, 4.0);
+        MUTE_RADIUS = b.comment("Drinking a Potion of Silence silences every creature this many blocks around you.")
+                .defineInRange("muteRadius", 6, 1, 32);
+        MUTES_PER_POTION = b.comment("A Potion of Silence in a trough silences this many animals before the next one is opened.")
+                .defineInRange("mutesPerPotion", 8, 1, 64);
         COLLECT_XP = b.comment("Absorb the XP orbs dropped by breeding (only shortly after a feeding round) and hand them out on right-click.")
                 .define("collectXp", true);
         MAX_STORED_XP = b.comment("How many XP points one trough can hold. A full trough leaves new orbs on the ground.")

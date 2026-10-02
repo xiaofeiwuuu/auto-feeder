@@ -115,7 +115,7 @@ public abstract class MachineBlockEntity extends BlockEntity {
         return output;
     }
 
-    public final void serverTick(Level level, BlockPos pos) {
+    public void serverTick(Level level, BlockPos pos) {
         int interval = intervalTicks();
         if ((level.getGameTime() + FeederRules.phase(pos.asLong(), interval)) % interval == 0) {
             work(level);

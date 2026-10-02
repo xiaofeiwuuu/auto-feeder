@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.Containers;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
@@ -49,6 +50,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
     private final LazyOptional<IItemHandler> handlerCap;
 
     private int storedXp;
+    private int muteCharges; // silences left in the potion opened last
     private long collectUntil;
 
     public FeedTroughBlockEntity(BlockPos pos, BlockState state) {
@@ -60,7 +62,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
         this.items = new ItemStackHandler(slots) {
             @Override
             public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-                return stack.is(ModRegistry.FEED_TAG);
+                return accepts(stack);
             }
 
             @Override
@@ -76,13 +78,71 @@ public class FeedTroughBlockEntity extends BlockEntity {
         return items;
     }
 
+    /** What can be put in: food for the animals, and the Potion of Silence. */
+    public static boolean accepts(ItemStack stack) {
+        return isFeed(stack) || stack.is(ModRegistry.MUTE_POTION.get());
+    }
+
+    private static boolean isFeed(ItemStack stack) {
+        return stack.is(ModRegistry.FEED_TAG);
+    }
+
+    /** Food only: a trough with nothing but potions in it looks empty and does not feed. */
     public boolean hasFood() {
         for (int i = 0; i < items.getSlots(); i++) {
-            if (!items.getStackInSlot(i).isEmpty()) {
+            if (isFeed(items.getStackInSlot(i))) {
                 return true;
             }
         }
         return false;
+    }
+
+    private int countPotions() {
+        int n = 0;
+        for (int i = 0; i < items.getSlots(); i++) {
+            ItemStack s = items.getStackInSlot(i);
+            if (s.is(ModRegistry.MUTE_POTION.get())) {
+                n += s.getCount();
+            }
+        }
+        return n;
+    }
+
+    /** Opens one potion: it adds its silences to the charges, and the empty bottle drops on top of the trough. */
+    private boolean openPotion() {
+        for (int i = 0; i < items.getSlots(); i++) {
+            if (items.getStackInSlot(i).is(ModRegistry.MUTE_POTION.get())) {
+                items.extractItem(i, 1, false);
+                muteCharges += FeederConfig.MUTES_PER_POTION.get();
+                Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5,
+                        new ItemStack(Items.GLASS_BOTTLE));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Silences the animals around that are not silent yet, using the potions in the trough. */
+    private void silenceRound() {
+        if (muteCharges <= 0 && countPotions() == 0) {
+            return;
+        }
+        List<Animal> loud = level.getEntitiesOfClass(Animal.class, new AABB(worldPosition).inflate(FeederConfig.RANGE.get()), a -> !a.isSilent());
+        FeederRules.MutePlan plan = FeederRules.planMute(loud.size(), muteCharges, countPotions(), FeederConfig.MUTES_PER_POTION.get());
+        for (int i = 0; i < plan.potions(); i++) {
+            openPotion();
+        }
+        for (int i = 0; i < plan.animals(); i++) {
+            Animal a = loud.get(i);
+            a.setSilent(true);
+            muteCharges--;
+            if (level instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.POOF, a.getX(), a.getY() + a.getBbHeight() * 0.8, a.getZ(), 3, 0.12, 0.08, 0.12, 0.01);
+            }
+        }
+        if (plan.animals() > 0 || plan.potions() > 0) {
+            setChanged();
+        }
     }
 
     private void syncFilledState() {
@@ -110,8 +170,11 @@ public class FeedTroughBlockEntity extends BlockEntity {
             be.collectXp();
         }
         int interval = FeederConfig.INTERVAL_TICKS.get();
-        if ((now + FeederRules.phase(pos.asLong(), interval)) % interval == 0 && be.hasFood()) {
-            be.feedRound();
+        if ((now + FeederRules.phase(pos.asLong(), interval)) % interval == 0) {
+            if (be.hasFood()) {
+                be.feedRound();
+            }
+            be.silenceRound();
         }
     }
 
@@ -283,6 +346,10 @@ public class FeedTroughBlockEntity extends BlockEntity {
                 out.append(Component.translatable("message.autofeeder.capped"));
             }
         }
+        int stock = countPotions();
+        if (stock > 0 || muteCharges > 0) {
+            out.append("\n").append(Component.translatable("message.autofeeder.mute_stock", stock, muteCharges));
+        }
         return out;
     }
 
@@ -291,6 +358,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
         super.saveAdditional(tag);
         tag.put("Items", items.serializeNBT());
         tag.putInt("Xp", storedXp);
+        tag.putInt("MuteCharges", muteCharges);
     }
 
     @Override
@@ -298,6 +366,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
         super.load(tag);
         items.deserializeNBT(tag.getCompound("Items"));
         storedXp = tag.getInt("Xp");
+        muteCharges = tag.getInt("MuteCharges");
     }
 
     @Override

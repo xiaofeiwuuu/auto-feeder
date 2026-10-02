@@ -1,0 +1,107 @@
+{
+  "render_type": "minecraft:translucent",
+  "textures": {
+    "steel": "autofeeder:block/slide_frame",
+    "glass": "minecraft:block/glass",
+    "lamp": "minecraft:block/sea_lantern",
+    "particle": "autofeeder:block/slide_frame"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        13.5,
+        3.5
+      ],
+      "to": [
+        16,
+        16.0,
+        12.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#steel"
+        },
+        "up": {
+          "texture": "#steel"
+        },
+        "north": {
+          "texture": "#steel"
+        },
+        "south": {
+          "texture": "#steel"
+        },
+        "west": {
+          "texture": "#steel"
+        },
+        "east": {
+          "texture": "#steel"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        14.3,
+        3.2
+      ],
+      "to": [
+        4.0,
+        15.5,
+        3.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#lamp"
+        },
+        "up": {
+          "texture": "#lamp"
+        },
+        "north": {
+          "texture": "#lamp"
+        },
+        "south": {
+          "texture": "#lamp"
+        },
+        "west": {
+          "texture": "#lamp"
+        },
+        "east": {
+          "texture": "#lamp"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        14.3,
+        12.5
+      ],
+      "to": [
+        4.0,
+        15.5,
+        12.8
+      ],
+      "faces": {
+        "down": {
+          "texture": "#lamp"
+        },
+        "up": {
+          "texture": "#lamp"
+        },
+        "north": {
+          "texture": "#lamp"
+        },
+        "south": {
+          "texture": "#lamp"
+        },
+        "west": {
+          "texture": "#lamp"
+        },
+        "east": {
+          "texture": "#lamp"
+        }
+      }
+    }
+  ]
+}

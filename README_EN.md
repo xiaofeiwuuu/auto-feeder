@@ -22,7 +22,14 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | **Shearing Machine** | 1×2, 2 high | Load shears: shears the sheep, mooshrooms and other shearable animals in range |
 | **Milking Machine** | 1×2, 2 high | Load empty buckets: milks the adult cows, mooshrooms and goats in range |
 | **Egg Collector** | 1×2, 2 high | Picks up the eggs chickens lay in range; needs no input |
-| **Auto Fisher** | 1×2 | Load a fishing rod and put it beside water: it fishes by itself; the rod and line reach out over the water in front |
+| **Automatic Door** | 1×2 | Opens by itself when a player comes near and closes when they have gone; still works by hand and by redstone |
+| **Automatic Fence Gate** | 1×1 | The same, as a fence gate |
+| **Tall Sliding Glass Door** | 4 wide × 3 high | The same door, 3 blocks high (2.85 blocks of clearance under the header) |
+| **Sliding Glass Door** | 4 wide × 2 high | The two middle blocks hold two glass leaves that **slide into the outermost blocks when it opens**; opens when a player is near, closes when they are gone |
+| **Roller Shutter Door** | 3 wide × 3 high | The curtain hangs from a roll housing at the top; it rolls up one block at a time when a player comes near, and comes down when they are gone |
+| **Potion of Silence** | item | Makes creatures stop making any sound (ambient, hurt, steps); use it on one creature, or drink it to silence everything around you |
+| **Trash Can** | 1×1 | Right-click opens a window showing your inventory: **click an item to destroy it**; one slot takes back what was destroyed last; hoppers can feed it |
+| **Auto Fisher** | 2×2, 3 high | Load a fishing rod and put it beside water: it fishes by itself; the rod and line reach out over the water in front; beside it there is a **stool and a parasol you can sit on** |
 
 ### Recipes
 
@@ -30,7 +37,16 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 |---|---|
 | Feed Trough | 7 stone + 1 barrel (`S S / SBS / SSS`) |
 | Long Feed Trough | 2 Feed Troughs (shapeless) |
-| Shearer / Milker / Egg Collector / Fisher | 7 stone + 1 barrel + in the top middle: **shears / bucket / hopper / fishing rod** (`SIS / SBS / SSS`) |
+| Shearer / Milker | 2 iron ingots + 5 stone + 1 barrel + in the top middle: **shears / bucket** (`NIN / SBS / SSS`, N is an iron ingot) |
+| Egg Collector | 7 stone + 1 barrel + a **hopper** in the top middle (`SIS / SBS / SSS`) |
+| Fisher | 2 white wool + 1 red wool + 2 planks + 1 fishing rod + 2 iron ingots + 1 barrel (`WRW / PIP / NBN`) |
+| Automatic Door | iron door + redstone + tripwire hook (shapeless) |
+| Automatic Fence Gate | any fence gate + redstone + tripwire hook (shapeless) |
+| Sliding Glass Door | 5 glass + 2 iron ingots + redstone + tripwire hook (`GGG / IRI / GTG`) |
+| Tall Sliding Glass Door | 6 glass + 1 iron ingot + redstone + tripwire hook (`GGG / GIG / GRT`) |
+| Roller Shutter Door | 3 iron ingots + 3 iron bars + redstone + tripwire hook + piston (`III / BBB / RTP`) |
+| Potion of Silence | glass bottle + 2 white wool + slimeball (shapeless) |
+| Trash Can | 1 iron trapdoor + 5 iron ingots (` T / N N / NNN`, T is the trapdoor) |
 
 ### Feed Trough
 
@@ -42,7 +58,55 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
   - at most 4 animals per round.
 - **Babies** are fed only while they still need more than 300 seconds to grow up. Vanilla takes **10% of the remaining time** off per feeding, so late feedings buy almost nothing.
 - **XP**: the orbs that breeding drops are absorbed into the trough for **45 seconds after a feeding** (up to 2000 points by default). Outside that window it leaves orbs alone, so it will not steal XP from mobs you kill next to it.
-- Hoppers can fill it (it only accepts items in the feed tag).
+- Hoppers can fill it (it only accepts items in the feed tag, and Potions of Silence).
+- **Potion of Silence**: put them in the trough and it **silences the animals around it that are not silent yet, by itself**. **One potion silences up to 8 animals** (`mutesPerPotion`); the next is only opened when needed, and **the empty bottle drops on top of the trough**. Animals that are already silent cost nothing; newborns are silenced in the next round. A trough with nothing but potions does not show the hay and does not feed. Empty-hand right-click also reports the potion stock.
+
+### Automatic Door and Fence Gate
+
+- **They open when a player comes near** and **close once every player is out of reach** (by default the same distance that opens them; raise `autoDoorCloseMargin` if one flutters when somebody stands on the edge). On the **front** (the side you stood on when placing it, usually outside) a player opens them from **3 blocks**; on the **back** (the side it faces, usually inside a house) only from **1 block** (`autoDoorBackRadius`), so in a small house the door can close once you are more than a block from it instead of reopening all the time. Only **players** trigger them, not animals, monsters or dropped items; spectators do not count.
+- **They are ordinary doors otherwise**: they can still be opened by hand and by redstone, and **a door held open by redstone power is left alone**.
+- The door is **white / light silver**: a gradient glass window and a small cyan sensor light in the top half, two recessed panels in the bottom half. It looks unlike iron or wooden doors, matches the sliding glass doors, and has iron-door sounds.
+- They are in vanilla's "doors" and "fence gates" tags, so villagers, pathfinding and other mods treat them like normal ones.
+- The detection range is `autoDoorRadius` in the server config.
+
+### Sliding Glass Door
+
+- **It is 4 blocks wide and 2 high**: starting from the block you click, 4 blocks run to the **right** of where you face, and the door is in the middle of that row.
+- **Closed**: each of the two middle blocks holds a glass leaf, meeting at the centre. **Open**: the left leaf slides into the left-most block, the right leaf into the right-most one, and the middle two are free.
+- **It opens by itself**: like the automatic door, from 2 blocks on the front and 1 block on the back, and closes once every player is gone; **it never closes while something is still in the doorway**. **Right-click** opens or closes it by hand.
+- **There is always fixed glass at both ends**, and the leaves slide on a **second track behind it** (like a real glass sliding door): open or closed, the 4-block wall stays shut, so **animals cannot get round the sides**.
+- **It lines up with glass panes**: the fixed panes sit in the middle of the block's depth and are 2 px thick, the same plane as a vanilla **glass pane**; the two leaves meet exactly at the centre and there is no crack between a leaf and the fixed pane. **Use glass panes to extend the wall at the sides**; a full vanilla glass block is 16 px thick and can never look like the same plane as a thin pane.
+- **There are two heights**, 4×2 and a taller 4×3 for rooms with high ceilings.
+- **Clear glass, no frame above or below, no sill**, just a slim silver header (about 1.85 blocks of clearance, so a player walks straight through). **Monsters and animals do not**: they treat it as a wall.
+- **It slides smoothly**: the two glass leaves move for about 0.7 s, easing in and out, visibly like a piston. The animation is drawn by the client and **has nothing to do with graphics settings**, so it also plays on the lowest ones.
+- **No redstone control.**
+
+### Roller Shutter Door
+
+- **It is 3 blocks wide and 3 high** (9 blocks): starting from the block you click, 3 blocks run to your **right** and 3 up. The top block is the **roll housing** (silver, with a cyan sensor light), there are guide rails at the sides, and the curtain is silver horizontal slats with a heavier bar along the bottom.
+- **It opens by itself, with a smooth rolling animation**: when a player comes near the curtain **rolls up continuously** (about 0.45 s), the bottom bar carrying the slats up into the housing; once there are 2 blocks of room a player can walk through, and fully rolled up there is about 2.4 blocks. When they are gone it comes down again. The animation is drawn by the client and **has nothing to do with graphics settings**.
+- **The same front 2 / back 1 detection** as the automatic door (`autoDoorRadius`, `autoDoorBackRadius`).
+- **It does not come down on anything standing under it.** **Right-click** rolls it up or down by hand.
+- **Monsters and animals cannot pass** (they treat it as a wall).
+- **No redstone control.**
+
+### Potion of Silence
+
+It uses vanilla's own "silent" flag: once set, the creature's **ambient, hurt and death sounds and its footsteps** are no longer played. It is saved with the world and **works for clients without the mod**.
+
+- **Right-click a creature**: it falls silent; uses one potion and gives the bottle back. One that is already silent costs nothing.
+- **Sneak + right-click a creature**: gives its voice back; costs nothing.
+- **Hold right-click on nothing to drink**: silences **every creature within 6 blocks** (`muteRadius`); uses one potion. Letting go early cancels it.
+- **Players are never affected.**
+- Limit: it only turns off the sounds the entity makes itself; **creatures from some mods (bosses especially) that play sounds some other way may not be affected**.
+
+### Trash Can
+
+- **Right-click the can**: a window opens showing your **inventory and hotbar**; the lid stays up while it is open.
+- **Click an item to destroy it**: **left-click** destroys the whole stack, **right-click** just one, **Shift-click** the whole stack. A puff of smoke and a hiss.
+- **The "last destroyed" slot**: a slot in the window holds what was just destroyed; **click it to take it back** (a safety net for slips). Destroying more of the same adds up; destroying something else replaces it; breaking the can clears it.
+- **Hoppers and pipes** can feed it; what they push in is destroyed without going into the "last destroyed" slot, so it works as a waste outlet for machines.
+- It destroys items only, not fluids.
 
 ### Using the machines
 
@@ -58,10 +122,12 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | Shearer | One animal at a time, 1 durability off the shears; produces wool, mushrooms, ... |
 | Milker | One empty bucket per animal, produces milk buckets; **output is limited only by the buckets you load**; stops when the output is full |
 | Egg Collector | Only takes eggs, other dropped items are left alone |
-| Fisher | One catch every 30 s by default, from the vanilla fishing loot table (so biomes matter); each level of **Lure** takes 5 s off (minimum 5 s), **Luck of the Sea** improves the loot; 1 durability off the rod per catch; 1–6 XP per catch, stored in the machine |
+| Fisher | One catch every 25 s by default (10 s while somebody sits on the stool), from the vanilla fishing loot table (so biomes matter); each level of **Lure** takes 5 s off (minimum 5 s), **Luck of the Sea** improves the loot; 1 durability off the rod per catch; 1–6 XP per catch, stored in the machine |
 
 ### Placing the fisher
 
+- **It needs a free 2×2×3 space**: from the block you click, 2 blocks the way you face, 2 to your right and 3 up must all be empty. **The left column is the machine, the right column is a resting spot** (stool, parasol).
+- **Right-click the stool** to sit on it (sneak to get off); you are told if somebody is already sitting there. **It fishes faster while somebody sits** (every 10 s by default, 25 s on its own). The awning is 2.5 blocks up, so you can walk under it.
 - The block **in front of the machine's second half** should be water: the bobber is drawn on the water surface, designed for water **one block below** the machine.
 - It needs at least **9 water blocks** around it (3 blocks horizontally, 3 down; configurable).
 - Without a rod it does not work and the model shows no rod.
@@ -107,10 +173,16 @@ In the **world's** `serverconfig/autofeeder-server.toml` (`world/serverconfig/` 
 | `blacklist` | `[]` | Entity ids never fed, e.g. `["minecraft:wolf", "alexsmobs:grizzly_bear"]`; they still count towards the cap |
 | `collectXp` | `true` | Absorb the XP orbs breeding drops |
 | `maxStoredXp` | 2000 | XP one trough or machine can hold |
+| `autoDoorRadius` | 2 | How close a player must be on the **front** of an automatic door, gate or sliding door |
+| `autoDoorCloseMargin` | 0.0 | How many blocks beyond the opening distance a player must be before the door closes; 0 closes it as soon as they are out of reach, raise it if it flutters on the edge |
+| `autoDoorBackRadius` | 1 | The same on the **back** (the side it faces, usually inside a house) |
+| `mutesPerPotion` | 8 | Animals one Potion of Silence in a trough silences |
+| `muteRadius` | 6 | How many blocks around you a drunk Potion of Silence reaches |
 | `machineRange` | 6 | Range of the shearer, milker and egg collector |
 | `machineIntervalTicks` | 100 | Ticks between their rounds (the egg collector is fixed at 40) |
 | `machineMaxPerCycle` | 4 | Animals the shearer / milker handle per round |
-| `fisherIntervalTicks` | 600 | Ticks between two catches (600 = 30 s) |
+| `fisherIntervalTicks` | 500 | Ticks between two catches on its own (500 = 25 s) |
+| `fisherSeatedIntervalTicks` | 200 | The same while somebody sits on its stool (200 = 10 s) |
 | `fisherMinWater` | 9 | Water blocks needed around the fisher |
 | `fisherRange` | 3 | Horizontal radius searched for water (and 3 blocks down) |
 

@@ -18,7 +18,14 @@
 | **Shearing Machine** | 1×2, 2 high | Load shears: shears sheep, mooshrooms and other shearable animals in range |
 | **Milking Machine** | 1×2, 2 high | Load empty buckets: milks adult cows, mooshrooms and goats in range |
 | **Egg Collector** | 1×2, 2 high | Picks up the eggs chickens lay; needs no input |
-| **Auto Fisher** | 1×2 | Load a fishing rod beside water: it fishes by itself. The rod and line reach out over the water in front, and the model shows no rod while it is empty |
+| **Automatic Door** | 1×2 | Opens by itself when a player comes near and closes when they have gone. Still works by hand and by redstone |
+| **Automatic Fence Gate** | 1×1 | The same, as a fence gate |
+| **Tall Sliding Glass Door** | 4×3 | The same door, 3 blocks high |
+| **Sliding Glass Door** | 4×2 | Clear glass: fixed panes at both ends, and two leaves that **slide smoothly** apart behind them when a player comes near. The wall is shut whether it is open or closed |
+| **Roller Shutter Door** | 3×3 | A curtain that **rolls up smoothly** when a player comes near, and down when they are gone. Never comes down on someone |
+| **Potion of Silence** | item | Makes creatures stop making sounds. Right-click one creature, or drink it to silence everything around you. Works for clients without the mod |
+| **Trash Can** | 1×1 | Right-click opens a window with your inventory: click an item to destroy it (left = stack, right = one). A slot takes back what was destroyed last. Hoppers can feed it, so it doubles as a waste outlet |
+| **Auto Fisher** | 2×2, 3 high | Load a fishing rod beside water: it fishes by itself. The rod and line reach out over the water in front, and the model shows no rod while it is empty. Beside it: **a stool and a parasol you can sit on** |
 
 All machines work with **hoppers** (insert into the input, extract from the 9-slot output), drop their contents when broken, and store the XP they produce: right-click with an empty hand to take it.
 
@@ -28,6 +35,7 @@ All machines work with **hoppers** (insert into the input, extract from the 9-sl
 - **Population cap**: once a species (babies included) reaches 12 within range, the trough stops feeding it.
 - **Per-round budget and interval** (4 animals every 5 seconds by default), and a **blacklist** to keep chosen species, such as rare mod animals, from multiplying.
 - **Babies are fed only while they still need more than 5 minutes to grow up.** Vanilla takes 10% of the *remaining* time off per feeding, so late feedings are mostly wasted food.
+- **Put Potions of Silence in a trough and it quietens the animals around it by itself** (one potion silences up to 8; the bottle drops back out).
 - The trough only collects XP in the **45 seconds after a feeding**, so it will not steal the XP of mobs you kill next to it.
 
 ## Recipes
@@ -36,13 +44,22 @@ All machines work with **hoppers** (insert into the input, extract from the 9-sl
 |---|---|
 | Feed Trough | 7 stone + 1 barrel |
 | Long Feed Trough | 2 Feed Troughs |
-| Shearer / Milker / Egg Collector / Fisher | 7 stone + 1 barrel + **shears / bucket / hopper / fishing rod** in the top middle |
+| Shearer / Milker | 2 iron ingots + 5 stone + 1 barrel + **shears / bucket** in the top middle |
+| Egg Collector | 7 stone + 1 barrel + a **hopper** in the top middle |
+| Fisher | 2 white wool + 1 red wool + 2 planks + 1 fishing rod + 2 iron ingots + 1 barrel |
+| Automatic Door | iron door + redstone + tripwire hook |
+| Automatic Fence Gate | any fence gate + redstone + tripwire hook |
+| Sliding Glass Door | 5 glass + 2 iron ingots + redstone + tripwire hook |
+| Tall Sliding Glass Door | 6 glass + 1 iron ingot + redstone + tripwire hook |
+| Roller Shutter Door | 3 iron ingots + 3 iron bars + redstone + tripwire hook + piston |
+| Potion of Silence | glass bottle + 2 white wool + slimeball |
+| Trash Can | 1 iron trapdoor + 5 iron ingots |
 
 ## How to use
 
 - **Trough:** right-click with food to fill it; sneak + empty hand takes the food back; **empty hand takes the XP, or, if there is none, lists the animals around it** (count, how many can breed, whether the cap is reached).
 - **Machines:** right-click with the matching item to load it; **empty hand takes the output and XP**; sneak + empty hand takes the tool back. Attach hoppers to the block you clicked when placing.
-- **Fisher:** the block in front of its second half should be water, one block below the machine. It needs at least 9 water blocks around it, fishes every 30 s by default, uses the vanilla fishing loot table (so biomes matter), is sped up by **Lure** and helped by **Luck of the Sea**, and wears the rod down by 1 per catch.
+- **Fisher:** the block in front of its second half should be water, one block below the machine. It needs at least 9 water blocks around it, fishes every 25 s by default (**every 10 s while somebody sits on its stool**), uses the vanilla fishing loot table (so biomes matter), is sped up by **Lure** and helped by **Luck of the Sea**, and wears the rod down by 1 per catch.
 
 ## Supported animals
 
@@ -93,7 +110,14 @@ The trough asks every animal what it eats, so **every vanilla breedable animal w
 | **剪毛机** | 1×2，2 格高 | 放入剪刀，自动剪范围内的羊、蘑菇牛等可剪动物 |
 | **挤奶机** | 1×2，2 格高 | 放入空桶，自动挤范围内的成年牛、蘑菇牛、山羊 |
 | **集蛋机** | 1×2，2 格高 | 吸收范围内鸡下的蛋，不需要输入 |
-| **钓鱼机** | 1×2 | 放入钓鱼竿，在水边自动钓鱼；鱼竿和线伸到前方的水面上，没鱼竿时模型上也没有鱼竿 |
+| **自动门** | 1×2 | 玩家走近自动打开，走远自动关上。仍可手动、红石控制 |
+| **自动栅栏门** | 1×1 | 同上，是栅栏门 |
+| **推拉玻璃门（高款）** | 4×3 | 同上，门高 3 格 |
+| **推拉玻璃门** | 4×2 | 无色透明玻璃：两侧是固定玻璃，两扇门板在它们后面**平滑滑开**。开着关着，墙面都是封死的 |
+| **卷帘门** | 3×3 | 玩家走近，门帘**平滑地卷起**，走远放下，不会压到人 |
+| **哑巴药** | 物品 | 让生物闭嘴，不再发出声音。右键单只生物，或喝下让周围所有生物闭嘴。客户端不装 mod 也生效 |
+| **垃圾桶** | 1×1 | 右键打开一个显示背包的界面：点哪个物品就销毁哪个（左键整组，右键 1 个）。有一格可以取回最近销毁的。漏斗也能往里塞，可以当废料出口 |
+| **钓鱼机** | 2×2，3 格高 | 放入钓鱼竿，在水边自动钓鱼；鱼竿和线伸到前方的水面上，没鱼竿时模型上也没有鱼竿；旁边有**凳子和遮阳伞，可以坐上去** |
 
 所有机器都支持**漏斗**（往输入格灌、从 9 格输出里抽），拆除时内容物掉落，并存下产生的经验：空手右键取出。
 
@@ -103,6 +127,7 @@ The trough asks every animal what it eats, so **every vanilla breedable animal w
 - **数量上限**：范围内同种动物（含幼崽）达到 12 只，就不再喂。
 - **每轮名额和间隔**（默认每 5 秒最多喂 4 只），还有**黑名单**：不想让某些物种（比如其他 mod 的稀有动物）泛滥。
 - **幼崽只在还要长超过 5 分钟时才喂。** 原版每次喂食只缩短**剩余时间**的 10%，越到后面越浪费食物。
+- **往食物槽里放哑巴药，它会自动让周围的动物闭嘴**（一瓶管最多 8 只，空瓶会掉出来）。
 - 食物槽只在**喂食后的 45 秒内**收集经验，不会抢走你在旁边打怪掉的经验。
 
 ## 合成
@@ -111,13 +136,22 @@ The trough asks every animal what it eats, so **every vanilla breedable animal w
 |---|---|
 | 食物槽 | 7 石头 + 1 木桶 |
 | 长食物槽 | 2 个食物槽 |
-| 剪毛机 / 挤奶机 / 集蛋机 / 钓鱼机 | 7 石头 + 1 木桶 + 中间上方放**剪刀 / 桶 / 漏斗 / 钓鱼竿** |
+| 剪毛机 / 挤奶机 | 2 铁锭 + 5 石头 + 1 木桶 + 中间上方放**剪刀 / 桶** |
+| 集蛋机 | 7 石头 + 1 木桶 + 中间上方放**漏斗** |
+| 钓鱼机 | 2 白色羊毛 + 1 红色羊毛 + 2 木板 + 1 钓鱼竿 + 2 铁锭 + 1 木桶 |
+| 自动门 | 铁门 + 红石 + 绊线钩 |
+| 自动栅栏门 | 任意栅栏门 + 红石 + 绊线钩 |
+| 推拉玻璃门 | 5 玻璃 + 2 铁锭 + 红石 + 绊线钩 |
+| 推拉玻璃门（高款） | 6 玻璃 + 1 铁锭 + 红石 + 绊线钩 |
+| 卷帘门 | 3 铁锭 + 3 铁栏杆 + 红石 + 绊线钩 + 活塞 |
+| 哑巴药 | 玻璃瓶 + 2 白色羊毛 + 粘液球 |
+| 垃圾桶 | 1 铁活板门 + 5 铁锭 |
 
 ## 怎么用
 
 - **食物槽：** 手持食物右键放入；潜行 + 空手取回食物；**空手右键取出经验，没有经验时列出周围动物**（数量、可繁殖数量、是否已达上限）。
 - **机器：** 手持对应物品右键装入；**空手右键取走产物和经验**；潜行 + 空手右键取回工具。漏斗接在你放置时点的那一格上。
-- **钓鱼机：** 第二格前面那一格应当是水，水面比机器低一格。周围要有至少 9 格水，默认 30 秒钓一次，读取原版钓鱼战利品表（群系不同掉落不同），**饵钓**加快、**海之眷顾**提高好东西概率，每钓一次鱼竿磨损 1 点。
+- **钓鱼机：** 第二格前面那一格应当是水，水面比机器低一格。周围要有至少 9 格水，默认 25 秒钓一次（**有人坐在凳子上时 10 秒**），读取原版钓鱼战利品表（群系不同掉落不同），**饵钓**加快、**海之眷顾**提高好东西概率，每钓一次鱼竿磨损 1 点。
 
 ## 支持的动物
 

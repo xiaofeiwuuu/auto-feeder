@@ -14,7 +14,9 @@
           "condition": "minecraft:block_state_property",
           "block": "autofeeder:fisher",
           "properties": {
-            "part": "foot"
+            "part": "foot",
+            "side": "main",
+            "tier": "0"
           }
         },
         {

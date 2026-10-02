@@ -48,4 +48,28 @@ public final class FeederRules {
     public static boolean worthFeedingBaby(int ageTicks, int minSeconds) {
         return ageTicks < 0 && (-ageTicks) / 20 > minSeconds;
     }
+
+    /** How many animals get silenced, and how many potions have to be opened for it. */
+    public record MutePlan(int animals, int potions) {
+    }
+
+    /**
+     * One potion silences {@code perPotion} animals. Charges left from an opened potion are used first; a new potion
+     * is only opened when there is an animal that needs it, so none is wasted.
+     *
+     * @param needing   animals around that are not silent yet
+     * @param charges   silences still left in the potion opened last
+     * @param potions   potions in the trough
+     * @param perPotion animals one potion silences
+     */
+    public static MutePlan planMute(int needing, int charges, int potions, int perPotion) {
+        if (needing <= 0 || perPotion <= 0) {
+            return new MutePlan(0, 0);
+        }
+        int short_ = Math.max(0, needing - charges);               // animals the old charges cannot cover
+        int wanted = (short_ + perPotion - 1) / perPotion;         // potions to cover them
+        int opened = Math.min(wanted, Math.max(0, potions));
+        int animals = Math.min(needing, charges + opened * perPotion);
+        return new MutePlan(animals, opened);
+    }
 }

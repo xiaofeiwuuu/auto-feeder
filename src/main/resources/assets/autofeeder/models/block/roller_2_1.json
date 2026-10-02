@@ -1,0 +1,42 @@
+{
+  "textures": {
+    "steel": "autofeeder:block/slide_frame",
+    "slats": "autofeeder:block/shutter_slats",
+    "lamp": "minecraft:block/sea_lantern",
+    "particle": "autofeeder:block/slide_frame"
+  },
+  "elements": [
+    {
+      "from": [
+        14.5,
+        0,
+        5.5
+      ],
+      "to": [
+        16.0,
+        16,
+        10.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#steel"
+        },
+        "up": {
+          "texture": "#steel"
+        },
+        "north": {
+          "texture": "#steel"
+        },
+        "south": {
+          "texture": "#steel"
+        },
+        "west": {
+          "texture": "#steel"
+        },
+        "east": {
+          "texture": "#steel"
+        }
+      }
+    }
+  ]
+}

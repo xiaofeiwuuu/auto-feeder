@@ -89,7 +89,7 @@ public class FeedTroughBlock extends BaseEntityBlock {
         Level level = be.getLevel();
         ItemStack held = player.getItemInHand(hand);
         if (!held.isEmpty()) {
-            if (!held.is(ModRegistry.FEED_TAG)) {
+            if (!FeedTroughBlockEntity.accepts(held)) {
                 return InteractionResult.PASS;
             }
             ItemStack rest = ItemHandlerHelper.insertItem(be.items(), held.copy(), false);

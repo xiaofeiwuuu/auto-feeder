@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/door_top_right",
+  "textures": {
+    "bottom": "autofeeder:block/auto_door_bottom",
+    "top": "autofeeder:block/auto_door_top"
+  }
+}

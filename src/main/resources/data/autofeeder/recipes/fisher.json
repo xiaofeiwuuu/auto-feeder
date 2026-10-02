@@ -1,19 +1,28 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "SIS",
-    "SBS",
-    "SSS"
+    "WRW",
+    "PIP",
+    "NBN"
   ],
   "key": {
-    "S": {
-      "item": "minecraft:stone"
+    "W": {
+      "item": "minecraft:white_wool"
     },
-    "B": {
-      "item": "minecraft:barrel"
+    "R": {
+      "item": "minecraft:red_wool"
+    },
+    "P": {
+      "tag": "minecraft:planks"
     },
     "I": {
       "item": "minecraft:fishing_rod"
+    },
+    "N": {
+      "item": "minecraft:iron_ingot"
+    },
+    "B": {
+      "item": "minecraft:barrel"
     }
   },
   "result": {

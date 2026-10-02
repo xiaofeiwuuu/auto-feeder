@@ -1,0 +1,10 @@
+{
+  "render_type": "minecraft:translucent",
+  "textures": {
+    "steel": "autofeeder:block/slide_frame",
+    "glass": "minecraft:block/glass",
+    "lamp": "minecraft:block/sea_lantern",
+    "particle": "autofeeder:block/slide_frame"
+  },
+  "elements": []
+}

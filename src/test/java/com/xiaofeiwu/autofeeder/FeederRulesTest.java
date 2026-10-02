@@ -47,4 +47,28 @@ class FeederRulesTest {
         assertFalse(FeederRules.worthFeedingBaby(-6000, 300), "exactly 300 s left: let it grow");
         assertFalse(FeederRules.worthFeedingBaby(-2000, 300), "100 s left: a feeding would save 10 s");
     }
+
+    @Test
+    void anOpenedPotionIsUsedBeforeANewOneIsOpened() {
+        assertEquals(new FeederRules.MutePlan(3, 0), FeederRules.planMute(3, 5, 4, 8));
+    }
+
+    @Test
+    void aNewPotionIsOnlyOpenedForAnimalsTheOldChargesCannotCover() {
+        assertEquals(new FeederRules.MutePlan(8, 1), FeederRules.planMute(8, 0, 4, 8));
+        assertEquals(new FeederRules.MutePlan(9, 1), FeederRules.planMute(9, 3, 4, 8));    // 3 left + 8 from one potion
+        assertEquals(new FeederRules.MutePlan(20, 3), FeederRules.planMute(20, 3, 4, 8));  // 3 + 2 x 8 = 19 is one short: a third
+    }
+
+    @Test
+    void whenThePotionsRunOutOnlyThatManyAnimalsAreSilenced() {
+        assertEquals(new FeederRules.MutePlan(16, 2), FeederRules.planMute(30, 0, 2, 8));
+        assertEquals(new FeederRules.MutePlan(2, 0), FeederRules.planMute(30, 2, 0, 8));
+        assertEquals(new FeederRules.MutePlan(0, 0), FeederRules.planMute(30, 0, 0, 8));
+    }
+
+    @Test
+    void nothingToDoWhenNobodyIsLoud() {
+        assertEquals(new FeederRules.MutePlan(0, 0), FeederRules.planMute(0, 5, 4, 8));
+    }
 }

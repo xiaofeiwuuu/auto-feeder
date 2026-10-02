@@ -2,10 +2,13 @@ package com.xiaofeiwu.autofeeder;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -15,11 +18,13 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import net.minecraftforge.common.ToolActions;
 
 /**
  * Rolls the vanilla fishing loot table (so biomes, Luck of the Sea and Lure behave like the real thing) while a
- * rod is loaded and there is enough water around. No hook entity exists, so the "open water" treasure entries
+ * rod is loaded and there is enough water around. It is quicker while somebody sits on its stool. No hook entity exists, so the "open water" treasure entries
  * never apply: it catches fish and junk, not treasure.
  */
 public class FisherBlockEntity extends MachineBlockEntity {
@@ -36,29 +41,91 @@ public class FisherBlockEntity extends MachineBlockEntity {
         return stack.canPerformAction(ToolActions.FISHING_ROD_CAST);
     }
 
+    // Whether the machine could fish right now (rod, room for the catch, enough water). Only this one flag goes to
+    // the client, so the gear on the front panel turns exactly while the machine is really at work.
+    private boolean working;
+    private static final int WORKING_CHECK_TICKS = 20;
+
+    public boolean isWorking() {
+        return working;
+    }
+
+    @Override
+    public void serverTick(Level level, BlockPos pos) {
+        super.serverTick(level, pos);
+        if (level.getGameTime() % WORKING_CHECK_TICKS == 0) {
+            refreshWorking(level);
+        }
+    }
+
+    private void refreshWorking(Level level) {
+        boolean now = !input().getStackInSlot(0).isEmpty() && hasFreeOutputSlot()
+                && countWater(level) >= FeederConfig.FISHER_MIN_WATER.get();
+        if (now != working) {
+            working = now;
+            setChanged();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    @Override
+    public @NotNull CompoundTag getUpdateTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("Working", working);
+        return tag;
+    }
+
+    @Override
+    public void handleUpdateTag(CompoundTag tag) {
+        working = tag.getBoolean("Working");
+    }
+
+    @Nullable
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    // Whether somebody sits on the stool, looked up every few ticks rather than on every one.
+    private boolean seated;
+    private long seatCheckedAt = Long.MIN_VALUE;
+
+    private boolean isSeated() {
+        long now = level.getGameTime();
+        if (now - seatCheckedAt >= 10) {
+            seatCheckedAt = now;
+            BlockPos stool = FisherBlock.cell(worldPosition, getBlockState().getValue(TwoPartBlock.FACING),
+                    TwoPartBlock.Part.HEAD, FisherBlock.Side.SEAT, 0);
+            seated = level.getEntitiesOfClass(SeatEntity.class, new AABB(stool), e -> !e.getPassengers().isEmpty()).size() > 0;
+        }
+        return seated;
+    }
+
     @Override
     protected int intervalTicks() {
         int lure = EnchantmentHelper.getFishingSpeedBonus(input().getStackInSlot(0));
-        return Math.max(MIN_INTERVAL, FeederConfig.FISHER_INTERVAL_TICKS.get() - lure * LURE_TICKS_PER_LEVEL);
+        int base = isSeated() ? FeederConfig.FISHER_SEATED_INTERVAL_TICKS.get() : FeederConfig.FISHER_INTERVAL_TICKS.get();
+        return Math.max(MIN_INTERVAL, base - lure * LURE_TICKS_PER_LEVEL);
     }
 
-    /** Keeps the rod visible on the model in step with the inventory. */
+    /** Keeps the rod visible on the model in step with the inventory: every one of the eight cells carries the flag. */
     @Override
     protected void onInputChanged() {
         if (level == null || level.isClientSide) {
             return;
         }
+        refreshWorking(level);
         boolean hasRod = !input().getStackInSlot(0).isEmpty();
-        BlockState foot = getBlockState();
-        if (!foot.hasProperty(FisherBlock.HAS_ROD) || foot.getValue(FisherBlock.HAS_ROD) == hasRod) {
+        BlockState origin = getBlockState();
+        if (!origin.hasProperty(FisherBlock.HAS_ROD)) {
             return;
         }
-        level.setBlock(worldPosition, foot.setValue(FisherBlock.HAS_ROD, hasRod), Block.UPDATE_ALL);
-        BlockPos headPos = TwoPartBlock.otherPos(foot, worldPosition);
-        BlockState head = level.getBlockState(headPos);
-        if (head.is(foot.getBlock())) {
-            level.setBlock(headPos, head.setValue(FisherBlock.HAS_ROD, hasRod), Block.UPDATE_ALL);
-        }
+        FisherBlock.forEachCell(worldPosition, origin.getValue(TwoPartBlock.FACING), (pos, part, side, tier) -> {
+            BlockState st = level.getBlockState(pos);
+            if (st.is(origin.getBlock()) && st.getValue(FisherBlock.HAS_ROD) != hasRod) {
+                level.setBlock(pos, st.setValue(FisherBlock.HAS_ROD, hasRod), Block.UPDATE_ALL);
+            }
+        });
     }
 
     @Override
@@ -87,11 +154,34 @@ public class FisherBlockEntity extends MachineBlockEntity {
         double bz = front.getZ() + 0.5;
         playAt(level, bx, by, bz, SoundEvents.FISHING_BOBBER_SPLASH, 0.6F);
         particlesAt(level, ParticleTypes.FISHING, bx, by, bz, 8, 0.2);
+        smokeFromExhaust(level);
 
         if (rod.hurt(1, level.random, null)) {
             rod.shrink(1);
         }
         input().setStackInSlot(0, rod);
+    }
+
+    // The exhaust pipe on top of the engine, in pixels of the machine's own block when it faces north.
+    private static final double EXHAUST_X = 11.5, EXHAUST_Y = 16.5, EXHAUST_Z = 12.0;
+
+    /** A puff over the exhaust pipe, turned to wherever the machine faces. */
+    private void smokeFromExhaust(Level level) {
+        double dx = EXHAUST_X / 16.0 - 0.5;
+        double dz = EXHAUST_Z / 16.0 - 0.5;
+        int quarterTurns = switch (getBlockState().getValue(TwoPartBlock.FACING)) {
+            case EAST -> 1;
+            case SOUTH -> 2;
+            case WEST -> 3;
+            default -> 0;
+        };
+        for (int i = 0; i < quarterTurns; i++) { // a quarter turn clockwise seen from above: east becomes south
+            double nx = -dz;
+            dz = dx;
+            dx = nx;
+        }
+        particlesAt(level, ParticleTypes.SMOKE, worldPosition.getX() + 0.5 + dx, worldPosition.getY() + EXHAUST_Y / 16.0,
+                worldPosition.getZ() + 0.5 + dz, 4, 0.04);
     }
 
     private int countWater(Level level) {

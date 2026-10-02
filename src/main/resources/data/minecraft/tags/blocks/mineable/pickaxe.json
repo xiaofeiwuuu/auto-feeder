@@ -6,6 +6,12 @@
     "autofeeder:shearer",
     "autofeeder:milker",
     "autofeeder:egg_collector",
-    "autofeeder:fisher"
+    "autofeeder:fisher",
+    "autofeeder:trash_can",
+    "autofeeder:auto_door",
+    "autofeeder:auto_gate",
+    "autofeeder:slide_door",
+    "autofeeder:roller_shutter",
+    "autofeeder:slide_door_tall"
   ]
 }

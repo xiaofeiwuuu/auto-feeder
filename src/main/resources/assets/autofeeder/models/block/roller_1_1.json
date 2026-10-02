@@ -1,0 +1,9 @@
+{
+  "textures": {
+    "steel": "autofeeder:block/slide_frame",
+    "slats": "autofeeder:block/shutter_slats",
+    "lamp": "minecraft:block/sea_lantern",
+    "particle": "autofeeder:block/slide_frame"
+  },
+  "elements": []
+}

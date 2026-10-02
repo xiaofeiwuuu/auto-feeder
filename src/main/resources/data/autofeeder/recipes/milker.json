@@ -1,11 +1,14 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "SIS",
+    "NIN",
     "SBS",
     "SSS"
   ],
   "key": {
+    "N": {
+      "item": "minecraft:iron_ingot"
+    },
     "S": {
       "item": "minecraft:stone"
     },
