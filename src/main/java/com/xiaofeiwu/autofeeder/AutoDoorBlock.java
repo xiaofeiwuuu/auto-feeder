@@ -82,12 +82,12 @@ public class AutoDoorBlock extends DoorBlock {
     /** Whether the door should be opened for somebody now / may be closed now. */
     static boolean wantsOpen(Level level, AABB base, Direction facing) {
         double r = FeederConfig.AUTO_DOOR_RADIUS.get();
-        return playerIn(level, detection(base, facing, r, FeederConfig.AUTO_DOOR_BACK_RADIUS.get(), r, 1.5));
+        return playerIn(level, detection(base, facing, r, FeederConfig.AUTO_DOOR_BACK_RADIUS.get(), r, 0.0));
     }
 
     static boolean mayClose(Level level, AABB base, Direction facing) {
         double margin = FeederConfig.AUTO_DOOR_CLOSE_MARGIN.get();
         double r = FeederConfig.AUTO_DOOR_RADIUS.get() + margin;
-        return !playerIn(level, detection(base, facing, r, FeederConfig.AUTO_DOOR_BACK_RADIUS.get() + margin, r, 1.5));
+        return !playerIn(level, detection(base, facing, r, FeederConfig.AUTO_DOOR_BACK_RADIUS.get() + margin, r, 0.0));
     }
 }

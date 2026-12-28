@@ -1,8 +1,11 @@
 package com.xiaofeiwu.autofeeder;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -10,8 +13,12 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,22 +31,34 @@ import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Shared plumbing of the shearer, milker and egg collector: an input inventory, a 9-slot output, a tick loop. */
-public abstract class MachineBlockEntity extends BlockEntity {
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Shared plumbing of the shearer, milker, egg collector and fisher: an input inventory, an output, a tick loop.
+ * The contents are sent to the clients too, so the machine can tell what is in it when somebody looks at it.
+ */
+public abstract class MachineBlockEntity extends BlockEntity implements InfoSource {
 
     public static final int OUT_SLOTS = 9;
+    /** Output of the farm machines: three rows, so a full pen does not fill it in a few minutes. */
+    public static final int BIG_OUT_SLOTS = 27;
 
     private final ItemStackHandler input;
-    private final ItemStackHandler output = new ItemStackHandler(OUT_SLOTS) {
-        @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-        }
-    };
+    private final ItemStackHandler output;
     private final LazyOptional<IItemHandler> ioCap;
     private int storedXp;
+    // What the last working round saw around the machine; only there to be shown to the player.
+    private int seen;
+    private int ready;
 
     protected MachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int inSlots) {
+        this(type, pos, state, inSlots, OUT_SLOTS);
+    }
+
+    protected MachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int inSlots, int outSlots) {
         super(type, pos, state);
         this.input = new ItemStackHandler(inSlots) {
             @Override
@@ -49,11 +68,40 @@ public abstract class MachineBlockEntity extends BlockEntity {
 
             @Override
             protected void onContentsChanged(int slot) {
-                setChanged();
+                contentsChanged();
                 onInputChanged();
             }
         };
+        this.output = new ItemStackHandler(outSlots) {
+            @Override
+            protected void onContentsChanged(int slot) {
+                contentsChanged();
+            }
+        };
         this.ioCap = LazyOptional.of(() -> new Io(input, output));
+    }
+
+    private void contentsChanged() {
+        setChanged();
+        syncToClients();
+    }
+
+    /** For the window: a stack was changed in place, behind the inventory's back. */
+    public final void markChanged() {
+        contentsChanged();
+    }
+
+    /** What is around the machine, in a few words (it has to fit beside the window's title); null for nothing. */
+    @Nullable
+    public Component around() {
+        return null;
+    }
+
+    /** Sends the block entity to the players watching it. Several calls in one tick still make one packet. */
+    protected final void syncToClients() {
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
     }
 
     /** What the player / a hopper may put into the input slots. */
@@ -65,7 +113,24 @@ public abstract class MachineBlockEntity extends BlockEntity {
 
     protected final void addXp(int xp) {
         storedXp = Math.min(FeederConfig.MAX_STORED_XP.get(), storedXp + xp);
-        setChanged();
+        contentsChanged();
+    }
+
+    /** Remembers what this round found, for the player: how many animals are in range and how many it can work on. */
+    protected final void setStatus(int seen, int ready) {
+        if (seen != this.seen || ready != this.ready) {
+            this.seen = seen;
+            this.ready = ready;
+            contentsChanged();
+        }
+    }
+
+    public int seen() {
+        return seen;
+    }
+
+    public int ready() {
+        return ready;
     }
 
     public int storedXp() {
@@ -75,7 +140,7 @@ public abstract class MachineBlockEntity extends BlockEntity {
     public int takeXp() {
         int xp = storedXp;
         storedXp = 0;
-        setChanged();
+        contentsChanged();
         return xp;
     }
 
@@ -105,6 +170,33 @@ public abstract class MachineBlockEntity extends BlockEntity {
     /** Ticks between rounds; the egg collector overrides it with something quicker. */
     protected int intervalTicks() {
         return FeederConfig.MACHINE_INTERVAL_TICKS.get();
+    }
+
+    /** On the item of a machine that has just been crafted: the tool that went into the recipe is still to be handed over. */
+    public static final String WITH_TOOL = "WithTool";
+
+    /** The tool the recipe is made with (rod, shears, bucket); a freshly crafted machine starts with it loaded. */
+    protected ItemStack starterTool() {
+        return ItemStack.EMPTY;
+    }
+
+    /**
+     * Called when a machine is placed. Only an item straight from the crafting grid carries the mark; what a broken
+     * machine drops does not (its tool drops beside it), so breaking and placing again makes no tools out of nothing.
+     */
+    public static void loadStarterTool(Level level, BlockPos pos, ItemStack placed) {
+        if (placed.hasTag() && placed.getTag().getBoolean(WITH_TOOL) && level.getBlockEntity(pos) instanceof MachineBlockEntity machine) {
+            ItemStack tool = machine.starterTool();
+            for (int i = 0; i < machine.input.getSlots() && !tool.isEmpty(); i++) {
+                tool = machine.input.insertItem(i, tool, false);
+            }
+        }
+    }
+
+    public static void starterToolTooltip(ItemStack stack, java.util.List<net.minecraft.network.chat.Component> tooltip) {
+        if (stack.hasTag() && stack.getTag().getBoolean(WITH_TOOL)) {
+            tooltip.add(net.minecraft.network.chat.Component.translatable("info.autofeeder.with_tool").withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
     }
 
     public ItemStackHandler input() {
@@ -142,6 +234,108 @@ public abstract class MachineBlockEntity extends BlockEntity {
         }
     }
 
+    /** The first input slot that holds something, or -1. */
+    protected final int firstInputSlot() {
+        for (int i = 0; i < input.getSlots(); i++) {
+            if (!input.getStackInSlot(i).isEmpty()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public int inputCount() {
+        int n = 0;
+        for (int i = 0; i < input.getSlots(); i++) {
+            n += input.getStackInSlot(i).getCount();
+        }
+        return n;
+    }
+
+    public int inputCount(Item item) {
+        int n = 0;
+        for (int i = 0; i < input.getSlots(); i++) {
+            if (input.getStackInSlot(i).is(item)) {
+                n += input.getStackInSlot(i).getCount();
+            }
+        }
+        return n;
+    }
+
+    // ---- telling the player what is going on ----------------------------------------------------------
+
+    /** At most this many different items are listed; a shearer in a rainbow pen would fill the screen otherwise. */
+    private static final int MAX_OUTPUT_LINES = 5;
+
+    /** The lines shown when a player looks at the machine. Only reads what is synced, so it works on the client. */
+    @Override
+    public final List<Component> describe() {
+        List<Component> out = new ArrayList<>();
+        describeInput(out);
+        describeOutput(out);
+        if (storedXp > 0) {
+            out.add(Component.translatable("info.autofeeder.xp", storedXp).withStyle(ChatFormatting.GREEN));
+        }
+        out.add(Component.translatable(input.getSlots() > 0 ? "info.autofeeder.hint_tool" : "info.autofeeder.hint")
+                .withStyle(ChatFormatting.DARK_GRAY));
+        return out;
+    }
+
+    /** What is loaded and what is around; each machine says it its own way. */
+    protected abstract void describeInput(List<Component> out);
+
+    /** Why nothing comes out, in one line for the action bar; null when the machine has all it needs. */
+    @Nullable
+    public Component missing() {
+        return null;
+    }
+
+    private void describeOutput(List<Component> out) {
+        Map<Item, Integer> counts = new LinkedHashMap<>();
+        for (int i = 0; i < output.getSlots(); i++) {
+            ItemStack s = output.getStackInSlot(i);
+            if (!s.isEmpty()) {
+                counts.merge(s.getItem(), s.getCount(), Integer::sum);
+            }
+        }
+        if (counts.isEmpty()) {
+            out.add(Component.translatable("info.autofeeder.output_empty").withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        out.add(Component.translatable("info.autofeeder.output", outputCount()).withStyle(ChatFormatting.GRAY));
+        int shown = 0;
+        for (Map.Entry<Item, Integer> e : counts.entrySet()) {
+            if (shown == MAX_OUTPUT_LINES) {
+                out.add(Component.translatable("info.autofeeder.more", counts.size() - shown).withStyle(ChatFormatting.DARK_GRAY));
+                break;
+            }
+            out.add(Component.translatable("info.autofeeder.item_line", e.getKey().getDescription(), e.getValue()));
+            shown++;
+        }
+        if (!hasFreeOutputSlot()) {
+            out.add(Component.translatable("info.autofeeder.output_full").withStyle(ChatFormatting.RED));
+        }
+    }
+
+    /** One tool line: how many are loaded, what is left of the one in use, and its enchantments. */
+    protected final void describeTool(List<Component> out, String key) {
+        int slot = firstInputSlot();
+        if (slot < 0) {
+            return;
+        }
+        ItemStack tool = input.getStackInSlot(slot);
+        out.add(Component.translatable(key, inputCount()));
+        if (tool.isDamageableItem()) {
+            int max = tool.getMaxDamage();
+            int left = max - tool.getDamageValue();
+            out.add(Component.translatable("info.autofeeder.durability", left, max)
+                    .withStyle(left * 5 <= max ? ChatFormatting.RED : ChatFormatting.GRAY));
+        }
+        for (Map.Entry<Enchantment, Integer> e : EnchantmentHelper.getEnchantments(tool).entrySet()) {
+            out.add(Component.literal("  ").append(e.getKey().getFullname(e.getValue())));
+        }
+    }
+
     public int outputCount() {
         int n = 0;
         for (int i = 0; i < output.getSlots(); i++) {
@@ -167,14 +361,50 @@ public abstract class MachineBlockEntity extends BlockEntity {
         tag.put("In", input.serializeNBT());
         tag.put("Out", output.serializeNBT());
         tag.putInt("Xp", storedXp);
+        tag.putInt("Seen", seen);
+        tag.putInt("Ready", ready);
     }
 
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
-        input.deserializeNBT(tag.getCompound("In"));
-        output.deserializeNBT(tag.getCompound("Out"));
+        readKeepingSize(input, tag.getCompound("In"));
+        readKeepingSize(output, tag.getCompound("Out"));
         storedXp = tag.getInt("Xp");
+        seen = tag.getInt("Seen");
+        ready = tag.getInt("Ready");
+    }
+
+    /**
+     * Reads an inventory without letting the save shrink it. ItemStackHandler takes its size from the tag, so a machine
+     * saved by a version with fewer slots would otherwise keep the old number for ever.
+     */
+    static void readKeepingSize(ItemStackHandler handler, CompoundTag tag) {
+        int size = handler.getSlots();
+        handler.deserializeNBT(tag);
+        if (handler.getSlots() >= size) {
+            return;
+        }
+        List<ItemStack> saved = new ArrayList<>();
+        for (int i = 0; i < handler.getSlots(); i++) {
+            saved.add(handler.getStackInSlot(i));
+        }
+        handler.setSize(size);
+        for (int i = 0; i < saved.size(); i++) {
+            handler.setStackInSlot(i, saved.get(i));
+        }
+    }
+
+    /** The whole machine goes to the client: it is a few stacks, and the client shows them when you look at it. */
+    @Override
+    public @NotNull CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override

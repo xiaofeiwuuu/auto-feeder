@@ -1,6 +1,8 @@
 package com.xiaofeiwu.autofeeder;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -99,6 +101,7 @@ public class FeedTroughBlock extends BaseEntityBlock {
             if (!player.getAbilities().instabuild) {
                 player.setItemInHand(hand, rest);
             }
+            be.retryPaused(); // somebody is tending the trough: whatever stopped the breeding may be gone
             return InteractionResult.CONSUME;
         }
         if (player.isShiftKeyDown()) {
@@ -121,6 +124,49 @@ public class FeedTroughBlock extends BaseEntityBlock {
         // Nothing to hand over: tell the player what the trough sees around it.
         player.sendSystemMessage(be.describeAnimals());
         return InteractionResult.CONSUME;
+    }
+
+    /**
+     * Like chests: a small trough placed beside another small one joins it, and the two become one long trough that
+     * keeps what the first one held. Sneaking while placing keeps them apart.
+     */
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level.isClientSide || placer != null && placer.isShiftKeyDown()) {
+            return;
+        }
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            BlockPos beside = pos.relative(d);
+            if (level.getBlockState(beside).is(this) && level.getBlockEntity(beside) instanceof FeedTroughBlockEntity old) {
+                join(level, pos, beside, d.getOpposite(), old);
+                return;
+            }
+        }
+    }
+
+    /** {@code toNew}: from the trough that was there to the one just placed; the long one's entity goes where the old one's was. */
+    private static void join(Level level, BlockPos placed, BlockPos beside, Direction toNew, FeedTroughBlockEntity old) {
+        ItemStack[] held = new ItemStack[old.items().getSlots()];
+        for (int i = 0; i < held.length; i++) { // taken out first: a trough that is replaced drops what is still in it
+            held[i] = old.items().getStackInSlot(i);
+            old.items().setStackInSlot(i, ItemStack.EMPTY);
+        }
+        int xp = old.takeXp();
+        BlockState longOne = ModRegistry.TROUGH_LONG.get().defaultBlockState().setValue(TwoPartBlock.FACING, toNew);
+        level.setBlock(placed, longOne.setValue(TwoPartBlock.PART, TwoPartBlock.Part.HEAD), net.minecraft.world.level.block.Block.UPDATE_ALL);
+        level.setBlock(beside, longOne.setValue(TwoPartBlock.PART, TwoPartBlock.Part.FOOT), net.minecraft.world.level.block.Block.UPDATE_ALL);
+        if (level.getBlockEntity(beside) instanceof FeedTroughBlockEntity joined) {
+            for (int i = 0; i < held.length; i++) {
+                joined.items().setStackInSlot(i, held[i]);
+            }
+            joined.addXp(xp);
+        } else { // cannot happen; but never lose what was in it
+            for (ItemStack stack : held) {
+                Containers.dropItemStack(level, beside.getX(), beside.getY(), beside.getZ(), stack);
+            }
+        }
+        level.playSound(null, beside, SoundEvents.STONE_PLACE, SoundSource.BLOCKS, 1F, 0.8F);
     }
 
     @Override

@@ -151,6 +151,12 @@ public class FisherBlock extends MachineBlock {
     }
 
     @Override
+    public void appendHoverText(ItemStack stack, @Nullable net.minecraft.world.level.BlockGetter level, java.util.List<net.minecraft.network.chat.Component> tooltip, net.minecraft.world.item.TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        MachineBlockEntity.starterToolTooltip(stack, tooltip);
+    }
+
+    @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         if (level.isClientSide) {
             return;
@@ -160,6 +166,7 @@ public class FisherBlock extends MachineBlock {
                 level.setBlock(p, state.setValue(PART, part).setValue(SIDE, side).setValue(TIER, tier), Block.UPDATE_ALL);
             }
         });
+        MachineBlockEntity.loadStarterTool(level, pos, stack);
     }
 
     /** If any other cell disappears (blown up, ...), this one goes too. */
@@ -201,6 +208,11 @@ public class FisherBlock extends MachineBlock {
     }
 
     // ---- using it ---------------------------------------------------------------------------------
+
+    @Override
+    public BlockPos entityPos(BlockState state, BlockPos pos) {
+        return originOf(state, pos);
+    }
 
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {

@@ -3,6 +3,7 @@ package com.xiaofeiwu.autofeeder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.server.level.ServerLevel;
@@ -32,8 +33,27 @@ public class FisherBlockEntity extends MachineBlockEntity {
     private static final int LURE_TICKS_PER_LEVEL = 100;
     private static final int MIN_INTERVAL = 100;
 
+    /** Spare rods: when one wears out the next takes over, so the machine does not stop for want of a rod. */
+    public static final int IN_SLOTS = 9;
+    /** A lot of room: much of what is fished up (bows, boots, rods) does not stack and takes a slot apiece. */
+    public static final int CATCH_SLOTS = 256;
+
     public FisherBlockEntity(BlockPos pos, BlockState state) {
-        super(ModRegistry.FISHER_BE.get(), pos, state, 1);
+        super(ModRegistry.FISHER_BE.get(), pos, state, IN_SLOTS, CATCH_SLOTS);
+    }
+
+    /** The rod in use: the first one loaded. Empty when there is none. */
+    private ItemStack rod() {
+        int slot = firstInputSlot();
+        return slot < 0 ? ItemStack.EMPTY : input().getStackInSlot(slot);
+    }
+
+    // How much water was around at the last look; goes to the client with the rest, for the tooltip and the window.
+    private int water;
+
+    @Override
+    protected ItemStack starterTool() {
+        return new ItemStack(net.minecraft.world.item.Items.FISHING_ROD);
     }
 
     @Override
@@ -59,31 +79,60 @@ public class FisherBlockEntity extends MachineBlockEntity {
     }
 
     private void refreshWorking(Level level) {
-        boolean now = !input().getStackInSlot(0).isEmpty() && hasFreeOutputSlot()
-                && countWater(level) >= FeederConfig.FISHER_MIN_WATER.get();
-        if (now != working) {
+        int waterNow = countWater(level);
+        boolean now = !rod().isEmpty() && hasFreeOutputSlot() && waterNow >= FeederConfig.FISHER_MIN_WATER.get();
+        if (now != working || waterNow != water) {
             working = now;
+            water = waterNow;
             setChanged();
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }
 
     @Override
-    public @NotNull CompoundTag getUpdateTag() {
-        CompoundTag tag = new CompoundTag();
+    protected void saveAdditional(@NotNull CompoundTag tag) {
+        super.saveAdditional(tag);
         tag.putBoolean("Working", working);
-        return tag;
+        tag.putInt("Water", water);
     }
 
     @Override
-    public void handleUpdateTag(CompoundTag tag) {
+    public void load(@NotNull CompoundTag tag) {
+        super.load(tag);
         working = tag.getBoolean("Working");
+        water = tag.getInt("Water");
     }
 
-    @Nullable
     @Override
-    public ClientboundBlockEntityDataPacket getUpdatePacket() {
-        return ClientboundBlockEntityDataPacket.create(this);
+    protected void describeInput(java.util.List<net.minecraft.network.chat.Component> out) {
+        if (rod().isEmpty()) {
+            out.add(missing());
+            return;
+        }
+        describeTool(out, "info.autofeeder.rods");
+        net.minecraft.network.chat.Component why = missing();
+        out.add(why != null ? why : net.minecraft.network.chat.Component.translatable("info.autofeeder.water", water, FeederConfig.FISHER_MIN_WATER.get())
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
+    }
+
+    @Override
+    public net.minecraft.network.chat.Component around() {
+        return net.minecraft.network.chat.Component.translatable("gui.autofeeder.around_fisher", water, FeederConfig.FISHER_MIN_WATER.get());
+    }
+
+    @Override
+    public net.minecraft.network.chat.Component missing() {
+        if (rod().isEmpty()) {
+            return net.minecraft.network.chat.Component.translatable("info.autofeeder.no_rod").withStyle(net.minecraft.ChatFormatting.RED);
+        }
+        if (water < FeederConfig.FISHER_MIN_WATER.get()) { // the commonest reason a fisher with a rod stands still
+            return net.minecraft.network.chat.Component.translatable("info.autofeeder.no_water", water, FeederConfig.FISHER_MIN_WATER.get())
+                    .withStyle(net.minecraft.ChatFormatting.RED);
+        }
+        if (!hasFreeOutputSlot()) {
+            return net.minecraft.network.chat.Component.translatable("info.autofeeder.fisher_full").withStyle(net.minecraft.ChatFormatting.RED);
+        }
+        return null;
     }
 
     // Whether somebody sits on the stool, looked up every few ticks rather than on every one.
@@ -103,7 +152,7 @@ public class FisherBlockEntity extends MachineBlockEntity {
 
     @Override
     protected int intervalTicks() {
-        int lure = EnchantmentHelper.getFishingSpeedBonus(input().getStackInSlot(0));
+        int lure = EnchantmentHelper.getFishingSpeedBonus(rod());
         int base = isSeated() ? FeederConfig.FISHER_SEATED_INTERVAL_TICKS.get() : FeederConfig.FISHER_INTERVAL_TICKS.get();
         return Math.max(MIN_INTERVAL, base - lure * LURE_TICKS_PER_LEVEL);
     }
@@ -115,7 +164,7 @@ public class FisherBlockEntity extends MachineBlockEntity {
             return;
         }
         refreshWorking(level);
-        boolean hasRod = !input().getStackInSlot(0).isEmpty();
+        boolean hasRod = !rod().isEmpty();
         BlockState origin = getBlockState();
         if (!origin.hasProperty(FisherBlock.HAS_ROD)) {
             return;
@@ -130,7 +179,8 @@ public class FisherBlockEntity extends MachineBlockEntity {
 
     @Override
     protected void work(Level level) {
-        ItemStack rod = input().getStackInSlot(0);
+        int slot = firstInputSlot();
+        ItemStack rod = rod();
         if (rod.isEmpty() || !(level instanceof ServerLevel server)) {
             return;
         }
@@ -157,9 +207,10 @@ public class FisherBlockEntity extends MachineBlockEntity {
         smokeFromExhaust(level);
 
         if (rod.hurt(1, level.random, null)) {
-            rod.shrink(1);
+            rod.shrink(1); // worn out; the next catch takes the next rod
+            playAt(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, SoundEvents.ITEM_BREAK, 0.8F);
         }
-        input().setStackInSlot(0, rod);
+        input().setStackInSlot(slot, rod);
     }
 
     // The exhaust pipe on top of the engine, in pixels of the machine's own block when it faces north.

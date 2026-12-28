@@ -5,6 +5,7 @@ import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterColorHandlersEvent;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -22,9 +23,19 @@ public final class ClientSetup {
         event.register((stack, tintIndex) -> tintIndex == 0 ? 0xFFC9B8F2 : 0xFFFFFFFF, ModRegistry.MUTE_POTION.get());
     }
 
+    /** The panel that says what a machine holds while you look at it. */
+    @SubscribeEvent
+    public static void onRegisterOverlays(RegisterGuiOverlaysEvent event) {
+        event.registerAboveAll("machine_info", MachineHud.INSTANCE);
+    }
+
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.register(ModRegistry.TRASH_MENU.get(), TrashScreen::new));
+        event.enqueueWork(() -> {
+            MenuScreens.register(ModRegistry.TRASH_MENU.get(), TrashScreen::new);
+            MenuScreens.register(ModRegistry.MACHINE_MENU.get(), MachineScreen::new);
+            MenuScreens.register(ModRegistry.CLAW_MENU.get(), ClawScreen::new);
+        });
     }
 
     @SubscribeEvent
@@ -33,5 +44,6 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModRegistry.FISHER_BE.get(), FisherRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.SLIDING_DOOR_BE.get(), SlidingDoorRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.ROLLER_SHUTTER_BE.get(), RollerShutterRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.CLAW_MACHINE_BE.get(), ClawMachineRenderer::new);
     }
 }

@@ -20,6 +20,9 @@
     }
   },
   "result": {
-    "item": "autofeeder:shearer"
+    "item": "autofeeder:shearer",
+    "nbt": {
+      "WithTool": true
+    }
   }
 }

@@ -20,6 +20,9 @@
     }
   },
   "result": {
-    "item": "autofeeder:milker"
+    "item": "autofeeder:milker",
+    "nbt": {
+      "WithTool": true
+    }
   }
 }

@@ -7,6 +7,33 @@ public final class FeederRules {
     }
 
     /**
+     * How long after a feeding a baby has to show up. Love mode lasts 30 s and the pair needs a few more to meet,
+     * so by now it either worked or it will not.
+     */
+    public static final int BREED_WAIT_TICKS = 700;
+    /** This many feedings in a row without a baby and the trough stops wasting food on that species. */
+    public static final int BREED_FAILURES_BEFORE_PAUSE = 2;
+    /** How long it then waits before it tries that species once more (10 minutes). */
+    public static final int BREED_RETRY_TICKS = 12000;
+
+    /** What became of a feeding the trough is still waiting on. */
+    public enum BreedResult { WAITING, BRED, FAILED }
+
+    /**
+     * Whether the animals fed at {@code fedAt} have bred. A baby in range is the proof; the total is checked too,
+     * because a baby can grow up fast when the trough feeds it.
+     */
+    public static BreedResult judgeBreeding(int totalAtFeed, int babiesAtFeed, int totalNow, int babiesNow, long fedAt, long now) {
+        if (totalNow > totalAtFeed || babiesNow > babiesAtFeed) {
+            return BreedResult.BRED;
+        }
+        return now - fedAt >= BREED_WAIT_TICKS ? BreedResult.FAILED : BreedResult.WAITING;
+    }
+
+    /** A bucket of milk is four bottles (Farmer's Delight's recipe), so one milking fills up to this many bottles. */
+    public static final int BOTTLES_PER_BUCKET = 4;
+
+    /**
      * Whether one more animal of a species may be put into love mode.
      *
      * @param sameTypeNearby how many of this species (babies included) are in range now

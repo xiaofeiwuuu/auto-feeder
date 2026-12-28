@@ -35,9 +35,18 @@ public class SeatEntity extends Entity {
         if (level().isClientSide) {
             return;
         }
-        if (getPassengers().isEmpty() || !(level().getBlockState(stool).getBlock() instanceof FisherBlock)) {
+        if (getPassengers().isEmpty() || !isSeatBlock(level().getBlockState(stool).getBlock())) {
             discard();
         }
+    }
+
+    /** The blocks a seat belongs to: the fisher's stool and the claw machine's. */
+    private static boolean isSeatBlock(net.minecraft.world.level.block.Block block) {
+        return block instanceof FisherBlock || block instanceof ClawMachineBlock;
+    }
+
+    public BlockPos stool() {
+        return stool;
     }
 
     @Override

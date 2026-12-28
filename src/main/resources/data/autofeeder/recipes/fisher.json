@@ -26,6 +26,9 @@
     }
   },
   "result": {
-    "item": "autofeeder:fisher"
+    "item": "autofeeder:fisher",
+    "nbt": {
+      "WithTool": true
+    }
   }
 }

@@ -24,9 +24,14 @@ public final class FeederConfig {
     public static final ForgeConfigSpec.IntValue AUTO_DOOR_RADIUS;
     public static final ForgeConfigSpec.IntValue AUTO_DOOR_BACK_RADIUS;
     public static final ForgeConfigSpec.DoubleValue AUTO_DOOR_CLOSE_MARGIN;
+    public static final ForgeConfigSpec.IntValue CLAW_CAPACITY;
+    public static final ForgeConfigSpec.DoubleValue CLAW_GRAB_CHANCE;
+    public static final ForgeConfigSpec.IntValue CLAW_FACTORY_KEEP;
+    public static final ForgeConfigSpec.IntValue CLAW_FACTORY_COOLDOWN;
     public static final ForgeConfigSpec.IntValue MUTE_RADIUS;
     public static final ForgeConfigSpec.IntValue MUTES_PER_POTION;
     public static final ForgeConfigSpec.BooleanValue COLLECT_XP;
+    public static final ForgeConfigSpec.BooleanValue PAUSE_WHEN_BREEDING_FAILS;
     public static final ForgeConfigSpec.IntValue MAX_STORED_XP;
 
     static {
@@ -67,10 +72,21 @@ public final class FeederConfig {
         AUTO_DOOR_CLOSE_MARGIN = b.comment("An automatic door closes once every player is this many blocks further away than the distance that "
                         + "opens it. 0 closes it as soon as they are out of reach; raise it if it flutters when somebody stands on the edge.")
                 .defineInRange("autoDoorCloseMargin", 0.0, 0.0, 4.0);
+        CLAW_CAPACITY = b.comment("How many animals one claw machine takes in.")
+                .defineInRange("clawMachineCapacity", 10, 1, 32);
+        CLAW_GRAB_CHANCE = b.comment("Chance that the claw holds on to an animal in entertainment mode (factory mode always succeeds).")
+                .defineInRange("clawGrabChance", 0.7, 0.0, 1.0);
+        CLAW_FACTORY_KEEP = b.comment("In factory mode the claw leaves this many animals of each species in the machine, so they can keep breeding.")
+                .defineInRange("clawFactoryKeep", 2, 0, 16);
+        CLAW_FACTORY_COOLDOWN = b.comment("Ticks the claw rests between two catches in factory mode.")
+                .defineInRange("clawFactoryCooldownTicks", 60, 0, 1200);
         MUTE_RADIUS = b.comment("Drinking a Potion of Silence silences every creature this many blocks around you.")
                 .defineInRange("muteRadius", 6, 1, 32);
         MUTES_PER_POTION = b.comment("A Potion of Silence in a trough silences this many animals before the next one is opened.")
                 .defineInRange("mutesPerPotion", 8, 1, 64);
+        PAUSE_WHEN_BREEDING_FAILS = b.comment("Stop feeding a species for 10 minutes when it was fed twice in a row and no baby came of it "
+                        + "(another mod's breeding cap, or animals that cannot reach each other). Saves the food; the trough says so when you look at it.")
+                .define("pauseWhenBreedingFails", true);
         COLLECT_XP = b.comment("Absorb the XP orbs dropped by breeding (only shortly after a feeding round) and hand them out on right-click.")
                 .define("collectXp", true);
         MAX_STORED_XP = b.comment("How many XP points one trough can hold. A full trough leaves new orbs on the ground.")

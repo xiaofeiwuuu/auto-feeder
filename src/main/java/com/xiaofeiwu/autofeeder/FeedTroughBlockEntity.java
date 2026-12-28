@@ -9,7 +9,15 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.animal.Animal;
@@ -37,7 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class FeedTroughBlockEntity extends BlockEntity {
+public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
 
     public static final int SLOTS = 9;
 
@@ -69,6 +77,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
             protected void onContentsChanged(int slot) {
                 setChanged();
                 syncFilledState();
+                syncToClients();
             }
         };
         this.handlerCap = LazyOptional.of(() -> items);
@@ -171,9 +180,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
         }
         int interval = FeederConfig.INTERVAL_TICKS.get();
         if ((now + FeederRules.phase(pos.asLong(), interval)) % interval == 0) {
-            if (be.hasFood()) {
-                be.feedRound();
-            }
+            be.round();
             be.silenceRound();
         }
     }
@@ -195,6 +202,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
         }
         if (changed) {
             setChanged();
+            syncToClients();
         }
     }
 
@@ -202,51 +210,153 @@ public class FeedTroughBlockEntity extends BlockEntity {
         return storedXp;
     }
 
+    /** For a trough that takes over what another held (two small ones joined into a long one). */
+    public void addXp(int xp) {
+        if (xp > 0) {
+            storedXp += xp;
+            setChanged();
+            syncToClients();
+        }
+    }
+
     /** Hands all stored XP over and returns how much it was. */
     public int takeXp() {
         int xp = storedXp;
         storedXp = 0;
         setChanged();
+        syncToClients();
         return xp;
     }
 
-    private void feedRound() {
-        int r = FeederConfig.RANGE.get();
-        AABB box = new AABB(worldPosition).inflate(r);
-        List<Animal> animals = level.getEntitiesOfClass(Animal.class, box);
-        if (animals.isEmpty()) {
-            return;
+    // ---- what is around, and whether feeding it leads anywhere --------------------------------------
+
+    /** One species around the trough, as of the last round. This is what the player is shown. */
+    public static final class Stat {
+        public static final int CAPPED = 1;      // as many as the config allows: not fed any more
+        public static final int PAUSED = 2;      // fed twice and no baby came of it: not fed for a while
+        public static final int NO_FOOD = 4;     // a pair is ready but nothing in the trough is to its taste
+        public static final int BLACKLISTED = 8; // the config says never to feed it
+
+        public final EntityType<?> type;
+        public int total;
+        public int ready;
+        public int inLove;
+        public int cooldown;
+        public int babies;
+        public int flags;
+
+        Stat(EntityType<?> type) {
+            this.type = type;
         }
 
+        public boolean is(int flag) {
+            return (flags & flag) != 0;
+        }
+
+        boolean sameAs(Stat o) {
+            return type == o.type && total == o.total && ready == o.ready && inLove == o.inLove && cooldown == o.cooldown
+                    && babies == o.babies && flags == o.flags;
+        }
+    }
+
+    /** A feeding the trough is waiting to see a baby from, and how often that went wrong lately. */
+    private static final class Watch {
+        long fedAt = -1; // -1: not waiting for anything
+        int totalAtFeed;
+        int babiesAtFeed;
+        int failures;
+        long pausedUntil;
+    }
+
+    private List<Stat> stats = List.of();
+    // The range and cap of the last round. Sent along because a client's own copy of the config is only as fresh
+    // as its login, and an operator may have changed them since.
+    private int shownRange;
+    private int shownCap;
+    private final Map<EntityType<?>, Watch> watches = new HashMap<>();
+
+    public List<Stat> stats() {
+        return stats;
+    }
+
+    /** Forgets every pause, so the next round tries all species again. Called when a player puts food in. */
+    public void retryPaused() {
+        if (!watches.isEmpty()) {
+            watches.clear();
+            setChanged();
+        }
+    }
+
+    /** One round: look at the animals, see what came of the last feeding, feed, and remember it all for the player. */
+    private void round() {
+        long now = level.getGameTime();
+        List<Animal> animals = level.getEntitiesOfClass(Animal.class, new AABB(worldPosition).inflate(FeederConfig.RANGE.get()));
         List<? extends String> blacklist = FeederConfig.BLACKLIST.get();
         int babyMin = FeederConfig.BABY_FEED_MIN_SECONDS.get();
-        Map<Object, Integer> nearby = new HashMap<>();
-        Map<Object, List<Animal>> ready = new HashMap<>();
+        int cap = FeederConfig.MAX_SAME_TYPE_NEARBY.get();
+
+        Map<EntityType<?>, Stat> byType = new LinkedHashMap<>();
+        Map<EntityType<?>, List<Animal>> ready = new HashMap<>();
         List<Animal> growing = new ArrayList<>();
         for (Animal a : animals) {
-            Object type = a.getType();
-            nearby.merge(type, 1, Integer::sum); // blacklisted animals still count towards the crowd
-            if (isBlacklisted(a, blacklist)) {
-                continue;
+            Stat s = byType.computeIfAbsent(a.getType(), Stat::new); // blacklisted animals still count towards the crowd
+            s.total++;
+            boolean off = isBlacklisted(a, blacklist);
+            if (off) {
+                s.flags |= Stat.BLACKLISTED;
             }
             if (a.isBaby()) {
-                if (FeederRules.worthFeedingBaby(a.getAge(), babyMin)) {
+                s.babies++;
+                if (!off && FeederRules.worthFeedingBaby(a.getAge(), babyMin)) {
                     growing.add(a);
                 }
-            } else if (a.getAge() == 0 && !a.isInLove() && a.canFallInLove()) {
-                ready.computeIfAbsent(type, k -> new ArrayList<>()).add(a);
+            } else if (a.isInLove()) {
+                s.inLove++;
+            } else if (a.getAge() != 0 || !a.canFallInLove()) {
+                s.cooldown++;
+            } else {
+                s.ready++;
+                if (!off) {
+                    ready.computeIfAbsent(a.getType(), k -> new ArrayList<>()).add(a);
+                }
             }
         }
 
+        judgeWatches(byType, now);
+
+        boolean food = hasFood();
+        boolean pausing = FeederConfig.PAUSE_WHEN_BREEDING_FAILS.get();
         int budget = FeederConfig.MAX_FED_PER_CYCLE.get();
-        int cap = FeederConfig.MAX_SAME_TYPE_NEARBY.get();
         boolean fedAny = false;
-        for (Map.Entry<Object, List<Animal>> e : ready.entrySet()) {
+        for (Map.Entry<EntityType<?>, List<Animal>> e : ready.entrySet()) {
+            Stat s = byType.get(e.getKey());
             List<Animal> group = e.getValue();
             // Breeding produces one more animal, so check the cap against the count after a litter.
-            if (!FeederRules.worthFeeding(group.size()) || !FeederRules.underCap(nearby.get(e.getKey()), cap)) {
+            if (!FeederRules.underCap(s.total, cap)) {
+                s.flags |= Stat.CAPPED;
                 continue;
             }
+            Watch w = watches.get(e.getKey());
+            if (pausing && w != null && now < w.pausedUntil) {
+                s.flags |= Stat.PAUSED;
+                continue;
+            }
+            if (pausing && w != null && w.fedAt >= 0) {
+                // Still waiting to see what the last feeding leads to. Feeding the same animals again the moment
+                // love mode runs out would use up food twice before the first verdict is in.
+                continue;
+            }
+            if (!FeederRules.worthFeeding(group.size())) {
+                continue;
+            }
+            if (!food) {
+                continue; // an empty trough says so itself
+            }
+            if (!hasFoodFor(group.get(0))) {
+                s.flags |= Stat.NO_FOOD;
+                continue;
+            }
+            int fedHere = 0;
             for (Animal a : group) {
                 if (budget <= 0) {
                     break;
@@ -254,26 +364,114 @@ public class FeedTroughBlockEntity extends BlockEntity {
                 ItemStack eaten = consumeFoodFor(a, false);
                 if (!eaten.isEmpty()) {
                     a.setInLove(null);
-                    collectUntil = level.getGameTime() + COLLECT_WINDOW_TICKS;
+                    collectUntil = now + COLLECT_WINDOW_TICKS;
                     budget--;
+                    fedHere++;
                     fedAny = true;
                     eatEffect(a, eaten);
                 }
             }
-        }
-        for (Animal baby : growing) {
-            if (budget <= 0) {
-                break;
+            if (fedHere > 0) {
+                s.ready -= fedHere;
+                s.inLove += fedHere;
+                if (w == null) {
+                    w = new Watch();
+                    watches.put(e.getKey(), w);
+                }
+                if (w.fedAt < 0) {
+                    w.fedAt = now;
+                    w.totalAtFeed = s.total;
+                    w.babiesAtFeed = s.babies;
+                }
             }
-            ItemStack eaten = consumeFoodFor(baby, true);
-            if (!eaten.isEmpty()) {
-                baby.ageUp(Animal.getSpeedUpSecondsWhenFeeding(-baby.getAge()), true);
-                budget--;
-                fedAny = true;
-                eatEffect(baby, eaten);
+        }
+        if (food) {
+            for (Animal baby : growing) {
+                if (budget <= 0) {
+                    break;
+                }
+                ItemStack eaten = consumeFoodFor(baby, true);
+                if (!eaten.isEmpty()) {
+                    baby.ageUp(Animal.getSpeedUpSecondsWhenFeeding(-baby.getAge()), true);
+                    budget--;
+                    fedAny = true;
+                    eatEffect(baby, eaten);
+                }
             }
         }
         playEatSound(fedAny);
+        remember(new ArrayList<>(byType.values()));
+    }
+
+    /** Looks at the feedings still waited on: a baby clears the record, no baby in time counts against the species. */
+    private void judgeWatches(Map<EntityType<?>, Stat> byType, long now) {
+        var it = watches.entrySet().iterator();
+        while (it.hasNext()) {
+            var e = it.next();
+            Watch w = e.getValue();
+            Stat s = byType.get(e.getKey());
+            if (w.pausedUntil > 0 && now >= w.pausedUntil) {
+                // The pause is over: one more try, and one more failure pauses it again.
+                w.pausedUntil = 0;
+                w.failures = FeederRules.BREED_FAILURES_BEFORE_PAUSE - 1;
+                setChanged();
+            }
+            if (w.fedAt < 0) {
+                continue;
+            }
+            if (s == null) {
+                it.remove(); // they left or died: nothing to learn from that
+                continue;
+            }
+            switch (FeederRules.judgeBreeding(w.totalAtFeed, w.babiesAtFeed, s.total, s.babies, w.fedAt, now)) {
+                case BRED -> {
+                    w.fedAt = -1;
+                    w.failures = 0;
+                    setChanged();
+                }
+                case FAILED -> {
+                    w.fedAt = -1;
+                    w.failures++;
+                    if (w.failures >= FeederRules.BREED_FAILURES_BEFORE_PAUSE) {
+                        w.pausedUntil = now + FeederRules.BREED_RETRY_TICKS;
+                    }
+                    setChanged();
+                }
+                case WAITING -> {
+                }
+            }
+        }
+    }
+
+    private void remember(List<Stat> fresh) {
+        int range = FeederConfig.RANGE.get();
+        int cap = FeederConfig.MAX_SAME_TYPE_NEARBY.get();
+        boolean same = fresh.size() == stats.size() && range == shownRange && cap == shownCap;
+        shownRange = range;
+        shownCap = cap;
+        for (int i = 0; same && i < fresh.size(); i++) {
+            same = fresh.get(i).sameAs(stats.get(i));
+        }
+        if (!same) {
+            stats = fresh;
+            syncToClients();
+        }
+    }
+
+    private void syncToClients() {
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    private boolean hasFoodFor(Animal animal) {
+        for (int i = 0; i < items.getSlots(); i++) {
+            ItemStack s = items.getStackInSlot(i);
+            if (!s.isEmpty() && breedingFood(animal, s)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isBlacklisted(Animal a, List<? extends String> blacklist) {
@@ -295,7 +493,7 @@ public class FeedTroughBlockEntity extends BlockEntity {
      * What makes an adult go into love mode. Vanilla's isFood is right for nearly everything, but horses, donkeys
      * and mules accept wheat, sugar and hay for healing and growing while only golden food makes them breed.
      */
-    private static boolean breedingFood(Animal a, ItemStack s) {
+    static boolean breedingFood(Animal a, ItemStack s) {
         if (a instanceof Llama) {
             return a.isFood(s);
         }
@@ -322,33 +520,83 @@ public class FeedTroughBlockEntity extends BlockEntity {
         return ItemStack.EMPTY;
     }
 
-    /** What the trough sees around it, for the player: per species the count, how many can breed, and the cap. */
-    public Component describeAnimals() {
-        int r = FeederConfig.RANGE.get();
-        int cap = FeederConfig.MAX_SAME_TYPE_NEARBY.get();
-        List<Animal> animals = level.getEntitiesOfClass(Animal.class, new AABB(worldPosition).inflate(r));
-        if (animals.isEmpty()) {
-            return Component.translatable("message.autofeeder.no_animals", r);
-        }
-        Map<net.minecraft.world.entity.EntityType<?>, int[]> perType = new LinkedHashMap<>();
-        for (Animal a : animals) {
-            int[] c = perType.computeIfAbsent(a.getType(), k -> new int[2]);
-            c[0]++;
-            if (a.getAge() == 0 && !a.isInLove() && a.canFallInLove()) {
-                c[1]++;
+    // ---- telling the player ----------------------------------------------------------------------------
+
+    private static final int MAX_FOOD_LINES = 4;
+    private static final int MAX_SPECIES_LINES = 8;
+
+    /** The lines shown while a player looks at the trough. Reads only what is synced. */
+    @Override
+    public List<Component> describe() {
+        List<Component> out = new ArrayList<>();
+        Map<Item, Integer> food = new LinkedHashMap<>();
+        for (int i = 0; i < items.getSlots(); i++) {
+            ItemStack s = items.getStackInSlot(i);
+            if (isFeed(s)) {
+                food.merge(s.getItem(), s.getCount(), Integer::sum);
             }
         }
-        MutableComponent out = Component.translatable("message.autofeeder.animals_header", r, cap);
-        for (Map.Entry<net.minecraft.world.entity.EntityType<?>, int[]> e : perType.entrySet()) {
-            out.append("\n  ").append(Component.translatable("message.autofeeder.animal_line",
-                    e.getKey().getDescription(), e.getValue()[0], e.getValue()[1]));
-            if (!FeederRules.underCap(e.getValue()[0], cap)) {
-                out.append(Component.translatable("message.autofeeder.capped"));
+        if (food.isEmpty()) {
+            out.add(Component.translatable("info.autofeeder.no_feed").withStyle(ChatFormatting.RED));
+        } else {
+            int shown = 0;
+            for (Map.Entry<Item, Integer> e : food.entrySet()) {
+                if (shown == MAX_FOOD_LINES) {
+                    out.add(Component.translatable("info.autofeeder.more", food.size() - shown).withStyle(ChatFormatting.DARK_GRAY));
+                    break;
+                }
+                out.add(Component.translatable("info.autofeeder.feed_line", e.getKey().getDescription(), e.getValue()));
+                shown++;
             }
+        }
+
+        int range = shownRange > 0 ? shownRange : FeederConfig.RANGE.get();
+        int cap = shownCap > 0 ? shownCap : FeederConfig.MAX_SAME_TYPE_NEARBY.get();
+        if (stats.isEmpty()) {
+            out.add(Component.translatable("message.autofeeder.no_animals", range).withStyle(ChatFormatting.GRAY));
+        } else {
+            out.add(Component.translatable("message.autofeeder.animals_header", range, cap)
+                    .withStyle(ChatFormatting.GRAY));
+            int shown = 0;
+            for (Stat s : stats) {
+                if (shown == MAX_SPECIES_LINES) {
+                    out.add(Component.translatable("info.autofeeder.more", stats.size() - shown).withStyle(ChatFormatting.DARK_GRAY));
+                    break;
+                }
+                out.add(Component.translatable("info.autofeeder.species", s.type.getDescription(), s.total,
+                        s.ready, s.inLove, s.cooldown, s.babies));
+                if (s.is(Stat.PAUSED)) {
+                    out.add(Component.translatable("info.autofeeder.paused").withStyle(ChatFormatting.RED));
+                } else if (s.is(Stat.CAPPED)) {
+                    out.add(Component.translatable("info.autofeeder.capped").withStyle(ChatFormatting.YELLOW));
+                } else if (s.is(Stat.NO_FOOD)) {
+                    out.add(Component.translatable("info.autofeeder.wrong_feed").withStyle(ChatFormatting.YELLOW));
+                } else if (s.is(Stat.BLACKLISTED)) {
+                    out.add(Component.translatable("info.autofeeder.blacklisted").withStyle(ChatFormatting.DARK_GRAY));
+                }
+                shown++;
+            }
+        }
+        if (storedXp > 0) {
+            out.add(Component.translatable("info.autofeeder.xp", storedXp).withStyle(ChatFormatting.GREEN));
         }
         int stock = countPotions();
         if (stock > 0 || muteCharges > 0) {
-            out.append("\n").append(Component.translatable("message.autofeeder.mute_stock", stock, muteCharges));
+            out.add(Component.translatable("message.autofeeder.mute_stock", stock, muteCharges).withStyle(ChatFormatting.GRAY));
+        }
+        out.add(Component.translatable("info.autofeeder.hint_trough").withStyle(ChatFormatting.DARK_GRAY));
+        return out;
+    }
+
+    /** The same, as one chat message, for the empty-hand click. As fresh as the last round, a few seconds at most. */
+    public Component describeAnimals() {
+        MutableComponent out = Component.empty();
+        List<Component> lines = describe();
+        for (int i = 0; i < lines.size() - 1; i++) { // the last line is the how-to-use hint, of no use in chat
+            if (i > 0) {
+                out.append("\n");
+            }
+            out.append(lines.get(i));
         }
         return out;
     }
@@ -359,6 +607,34 @@ public class FeedTroughBlockEntity extends BlockEntity {
         tag.put("Items", items.serializeNBT());
         tag.putInt("Xp", storedXp);
         tag.putInt("MuteCharges", muteCharges);
+        ListTag seen = new ListTag();
+        for (Stat s : stats) {
+            ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(s.type);
+            if (id == null) {
+                continue;
+            }
+            CompoundTag st = new CompoundTag();
+            st.putString("Type", id.toString());
+            st.putIntArray("N", new int[]{s.total, s.ready, s.inLove, s.cooldown, s.babies, s.flags});
+            seen.add(st);
+        }
+        tag.put("Stats", seen);
+        tag.putInt("ShownRange", shownRange);
+        tag.putInt("ShownCap", shownCap);
+        ListTag paused = new ListTag();
+        for (Map.Entry<EntityType<?>, Watch> e : watches.entrySet()) {
+            ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(e.getKey());
+            Watch w = e.getValue();
+            if (id == null || (w.failures == 0 && w.pausedUntil == 0)) {
+                continue; // a feeding still waited on is not worth keeping over a restart
+            }
+            CompoundTag wt = new CompoundTag();
+            wt.putString("Type", id.toString());
+            wt.putInt("Failures", w.failures);
+            wt.putLong("PausedUntil", w.pausedUntil);
+            paused.add(wt);
+        }
+        tag.put("Watches", paused);
     }
 
     @Override
@@ -367,6 +643,52 @@ public class FeedTroughBlockEntity extends BlockEntity {
         items.deserializeNBT(tag.getCompound("Items"));
         storedXp = tag.getInt("Xp");
         muteCharges = tag.getInt("MuteCharges");
+        List<Stat> seen = new ArrayList<>();
+        ListTag list = tag.getList("Stats", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag st = list.getCompound(i);
+            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.tryParse(st.getString("Type")));
+            int[] n = st.getIntArray("N");
+            if (type == null || n.length < 6) {
+                continue;
+            }
+            Stat s = new Stat(type);
+            s.total = n[0];
+            s.ready = n[1];
+            s.inLove = n[2];
+            s.cooldown = n[3];
+            s.babies = n[4];
+            s.flags = n[5];
+            seen.add(s);
+        }
+        stats = seen;
+        shownRange = tag.getInt("ShownRange");
+        shownCap = tag.getInt("ShownCap");
+        watches.clear();
+        ListTag paused = tag.getList("Watches", Tag.TAG_COMPOUND);
+        for (int i = 0; i < paused.size(); i++) {
+            CompoundTag wt = paused.getCompound(i);
+            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.tryParse(wt.getString("Type")));
+            if (type == null) {
+                continue;
+            }
+            Watch w = new Watch();
+            w.failures = wt.getInt("Failures");
+            w.pausedUntil = wt.getLong("PausedUntil");
+            watches.put(type, w);
+        }
+    }
+
+    /** Everything goes to the client: a few stacks and a few numbers, and the client shows them when you look. */
+    @Override
+    public @NotNull CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override

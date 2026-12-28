@@ -68,6 +68,10 @@ public final class ModRegistry {
     public static final RegistryObject<BlockEntityType<TrashCanBlockEntity>> TRASH_CAN_BE = BLOCK_ENTITIES.register("trash_can",
             () -> BlockEntityType.Builder.of(TrashCanBlockEntity::new, TRASH_CAN.get()).build(null));
 
+    public static final RegistryObject<MenuType<ClawMenu>> CLAW_MENU = MENUS.register("claw_machine",
+            () -> IForgeMenuType.create(ClawMenu::new));
+    public static final RegistryObject<MenuType<MachineMenu>> MACHINE_MENU = MENUS.register("machine",
+            () -> IForgeMenuType.create(MachineMenu::new));
     public static final RegistryObject<MenuType<TrashMenu>> TRASH_MENU = MENUS.register("trash_can",
             () -> IForgeMenuType.create(TrashMenu::new));
 
@@ -102,6 +106,14 @@ public final class ModRegistry {
             () -> BlockEntityType.Builder.of(RollerShutterBlockEntity::new, ROLLER_SHUTTER.get()).build(null));
     public static final RegistryObject<Item> ROLLER_SHUTTER_ITEM = ITEMS.register("roller_shutter",
             () -> new BlockItem(ROLLER_SHUTTER.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> CLAW_MACHINE = BLOCKS.register("claw_machine",
+            () -> new ClawMachineBlock(BlockBehaviour.Properties.of().strength(3.0F, 6.0F).sound(SoundType.METAL).noOcclusion()
+                    .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> CLAW_MACHINE_ITEM = ITEMS.register("claw_machine",
+            () -> new BlockItem(CLAW_MACHINE.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<ClawMachineBlockEntity>> CLAW_MACHINE_BE = BLOCK_ENTITIES.register("claw_machine",
+            () -> BlockEntityType.Builder.of(ClawMachineBlockEntity::new, CLAW_MACHINE.get()).build(null));
 
     /** Invisible: what a player rides to sit on the fisher's stool. */
     public static final RegistryObject<EntityType<SeatEntity>> SEAT = ENTITIES.register("seat",
@@ -169,6 +181,7 @@ public final class ModRegistry {
             event.accept(EGG_COLLECTOR_ITEM);
             event.accept(FISHER_ITEM);
             event.accept(TRASH_CAN_ITEM);
+            event.accept(CLAW_MACHINE_ITEM);
         }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "autofeeder:feed_trough_long"
+    }
+  ],
+  "result": {
+    "item": "autofeeder:feed_trough",
+    "count": 2
+  }
+}

@@ -71,4 +71,20 @@ class FeederRulesTest {
     void nothingToDoWhenNobodyIsLoud() {
         assertEquals(new FeederRules.MutePlan(0, 0), FeederRules.planMute(0, 5, 4, 8));
     }
+
+    @Test
+    void aBabyOrOneMoreAnimalMeansTheFeedingWorked() {
+        assertEquals(FeederRules.BreedResult.BRED, FeederRules.judgeBreeding(5, 0, 6, 1, 100, 140));
+        assertEquals(FeederRules.BreedResult.BRED, FeederRules.judgeBreeding(5, 0, 5, 1, 100, 140)); // one died, one was born
+        assertEquals(FeederRules.BreedResult.BRED, FeederRules.judgeBreeding(5, 1, 6, 1, 100, 140)); // the baby grew up already
+    }
+
+    @Test
+    void noBabyIsOnlyAFailureOnceLoveModeIsLongOver() {
+        long fedAt = 1000;
+        assertEquals(FeederRules.BreedResult.WAITING, FeederRules.judgeBreeding(5, 0, 5, 0, fedAt, fedAt + 600));
+        assertEquals(FeederRules.BreedResult.WAITING, FeederRules.judgeBreeding(5, 0, 5, 0, fedAt, fedAt + FeederRules.BREED_WAIT_TICKS - 1));
+        assertEquals(FeederRules.BreedResult.FAILED, FeederRules.judgeBreeding(5, 0, 5, 0, fedAt, fedAt + FeederRules.BREED_WAIT_TICKS));
+        assertEquals(FeederRules.BreedResult.FAILED, FeederRules.judgeBreeding(5, 2, 4, 1, fedAt, fedAt + 5000)); // fewer than before
+    }
 }

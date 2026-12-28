@@ -72,6 +72,11 @@ public class TallMachineBlock extends MachineBlock {
         return o;
     }
 
+    @Override
+    public BlockPos entityPos(BlockState state, BlockPos pos) {
+        return origin(state, pos);
+    }
+
     private static BlockPos cell(BlockPos origin, Direction facing, Part part, Layer layer) {
         BlockPos q = origin;
         if (part == Part.HEAD) {
@@ -108,6 +113,12 @@ public class TallMachineBlock extends MachineBlock {
     }
 
     @Override
+    public void appendHoverText(ItemStack stack, @Nullable net.minecraft.world.level.BlockGetter level, java.util.List<net.minecraft.network.chat.Component> tooltip, net.minecraft.world.item.TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        MachineBlockEntity.starterToolTooltip(stack, tooltip);
+    }
+
+    @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         if (level.isClientSide) {
             return;
@@ -121,6 +132,7 @@ public class TallMachineBlock extends MachineBlock {
                 level.setBlock(cell(pos, d, part, layer), state.setValue(PART, part).setValue(LAYER, layer), Block.UPDATE_ALL);
             }
         }
+        MachineBlockEntity.loadStarterTool(level, pos, stack);
     }
 
     /** If any of the other cells disappears (blown up, ...), this one goes too. */

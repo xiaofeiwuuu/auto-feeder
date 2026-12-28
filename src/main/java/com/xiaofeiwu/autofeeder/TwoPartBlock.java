@@ -83,6 +83,11 @@ public abstract class TwoPartBlock extends BaseEntityBlock {
         return state.getValue(PART) == Part.FOOT ? pos : otherPos(state, pos);
     }
 
+    /** Where the block entity of the thing this cell belongs to lives. Bigger shapes override it. */
+    public BlockPos entityPos(BlockState state, BlockPos pos) {
+        return footPos(state, pos);
+    }
+
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
