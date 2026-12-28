@@ -12,6 +12,7 @@
     "autofeeder:auto_gate",
     "autofeeder:slide_door",
     "autofeeder:roller_shutter",
-    "autofeeder:slide_door_tall"
+    "autofeeder:slide_door_tall",
+    "autofeeder:claw_machine"
   ]
 }
