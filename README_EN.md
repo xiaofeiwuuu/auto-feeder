@@ -26,6 +26,7 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | **Automatic Fence Gate** | 1×1 | The same, as a fence gate |
 | **Tall Sliding Glass Door** | 4 wide × 3 high | The same door, 3 blocks high (2.85 blocks of clearance under the header) |
 | **Sliding Glass Door** | 4 wide × 2 high | The two middle blocks hold two glass leaves that **slide into the outermost blocks when it opens**; opens when a player is near, closes when they are gone |
+| **Claw Machine** | 4×4×4 | Animals are kept in a glass cabinet and a claw catches them. **Play mode**: you steer it and it can miss. **Factory mode**: it runs by itself, never misses, and delivers the animals to the exit, onto your conveyor line |
 | **Roller Shutter Door** | 3 wide × 3 high | The curtain hangs from a roll housing at the top; it rolls up one block at a time when a player comes near, and comes down when they are gone |
 | **Potion of Silence** | item | Makes creatures stop making any sound (ambient, hurt, steps); use it on one creature, or drink it to silence everything around you |
 | **Trash Can** | 1×1 | Right-click opens a window showing your inventory: **click an item to destroy it**; one slot takes back what was destroyed last; hoppers can feed it |
@@ -44,6 +45,7 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | Automatic Fence Gate | any fence gate + redstone + tripwire hook (shapeless) |
 | Sliding Glass Door | 5 glass + 2 iron ingots + redstone + tripwire hook (`GGG / IRI / GTG`) |
 | Tall Sliding Glass Door | 6 glass + 1 iron ingot + redstone + tripwire hook (`GGG / GIG / GRT`) |
+| Claw Machine | 5 glass + piston + 2 iron ingots + redstone (`GGG / GPG / IRI`) |
 | Roller Shutter Door | 3 iron ingots + 3 iron bars + redstone + tripwire hook + piston (`III / BBB / RTP`) |
 | Potion of Silence | glass bottle + 2 white wool + slimeball (shapeless) |
 | Trash Can | 1 iron trapdoor + 5 iron ingots (` T / N N / NNN`, T is the trapdoor) |
@@ -51,7 +53,9 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 ### Feed Trough
 
 - **Right-click with food**: put it in. **Sneak + right-click with an empty hand**: take all the food back.
-- **Right-click with an empty hand**: take the stored XP; if there is none, the chat lists each species around it, how many can breed, and whether the cap is reached.
+- **Look at the trough**: the screen shows the food in it and each species around it, split into **ready / in love / on cooldown / babies**, plus whether the cap is reached and whether the trough holds anything it eats. With Jade installed this goes into Jade's tooltip.
+- **Right-click with an empty hand**: take the stored XP; if there is none, the chat lists the same.
+- **It pauses when feeding leads nowhere**: when a species was fed twice in a row and no baby came of it (another mod caps breeding, or the animals cannot reach each other), the trough stops feeding that species for 10 minutes before it tries again, instead of burning food, and says so in red. Putting food in retries at once. `pauseWhenBreedingFails` turns this off.
 - Every 5 seconds (configurable) it looks 6 blocks around (configurable):
   - a species is only fed when **at least 2** adults are ready, so food is not wasted;
   - once a species (babies included) reaches the cap (default 12) it is not fed;
@@ -80,6 +84,45 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 - **Clear glass, no frame above or below, no sill**, just a slim silver header (about 1.85 blocks of clearance, so a player walks straight through). **Monsters and animals do not**: they treat it as a wall.
 - **It slides smoothly**: the two glass leaves move for about 0.7 s, easing in and out, visibly like a piston. The animation is drawn by the client and **has nothing to do with graphics settings**, so it also plays on the lowest ones.
 - **No redstone control.**
+
+### Claw Machine
+
+**Structure**: 4 wide × 4 deep × 4 high (64 blocks). Starting from the block you click, 4 blocks run **away from you** (the way you face), 4 to your **right**, and 4 up; **stand in front, facing the machine, when you place it**. The three lower layers are a 4×4 play area with clear glass all round, where animals walk about; the front is a red cabinet with a window above it and, on its face, a joystick, a big red button, a coin slot and the **prize flap** at the lower right; the top is the machine room, with the rails the claw runs on under its ceiling.
+
+**Putting animals in**: **lead an animal** to the machine and **right-click it**: the animal is put inside and the lead comes off. Only **animals** are taken; **ones that are too big** (wider than 1.6 or taller than 2.8 blocks, such as camels) do not fit; by default up to 10 (`clawMachineCapacity`).
+**Letting them out**: "Let all out" in the small panel; they appear in front of the prize flap.
+
+**Driving it (no pop-up: you watch the claw while you play)**: **right-click the machine with an empty hand** and you **sit down on the stool in front of it** (that spot must be free: the two blocks right in front of the middle column). Once seated **your view is completely free** and nothing covers the screen:
+
+| Key | What it does |
+|---|---|
+| **W / A / S / D** | Move the claw (W goes in, S comes out, A goes left, D goes right); **hold to keep it moving** |
+| **Right-click the machine** | Grab |
+| **Shift** | Get up (the vanilla dismount key) |
+
+A hint is shown at the bottom of the screen. **Only one person can sit at a time.**
+
+**The small panel** (**sneak + right-click the machine**): only for **changing between factory and play mode** and **letting all the animals out**, and it shows the mode, what the claw is doing, how many animals are inside and how much food is stored. **You never need it to play.**
+
+**The animation**: the claw **glides** along the rails in the ceiling to where you steer it, **goes down**, its three prongs **close**, it **goes up**, **carries** the animal over the prize flap, **opens**, and the animal comes out on the ground in front of the flap. Every step is a continuous animation, **has nothing to do with graphics settings**, and you **can always see it**.
+
+**Two modes** (switch in the small panel, only while the claw is idle):
+
+| | Play mode | Factory mode |
+|---|---|---|
+| Who steers | You, sitting at the machine with WASD and right-click | **The machine itself** (sitting does nothing, and says so) |
+| Can it miss | **Yes**: by default it holds on 70% of the time (`clawGrabChance`); empty-handed grabs are reported | **No**: the claw **follows** the chosen animal down, so it always succeeds |
+| What it takes | The nearest animal under the claw | **Adults** only, and **it leaves at least 2 of each species** (`clawFactoryKeep`) to keep breeding; babies are left alone |
+| Where it goes | In front of the prize flap | In front of the prize flap, **onto your conveyor line** (a water channel, say); while an animal is still standing there it **waits**, so they do not pile up |
+| Pace | Yours | A 3-second rest after each catch (`clawFactoryCooldownTicks`), about 4 to 5 seconds per round |
+
+**Raising animals in it**: put **food** in (right-click with food in hand, or attach a hopper to **the block you clicked when placing**) and the animals inside **breed by themselves** like at a feed trough, and babies are brought on; it stops breeding when full. So "raise → breed → caught automatically → you butcher them" is a complete loop.
+
+**Limits**:
+- **The claw is built from blocks**: a red head, three light grey prongs, a chain; it will not look like a real claw.
+- **A held animal is placed under the claw on every tick**; it is not really hanging. Other players see its position refreshed every few ticks, so it may jitter a little.
+- **No redstone control and no fee.**
+- One machine does one thing at a time; when several players use it at once, the later press is ignored.
 
 ### Roller Shutter Door
 
@@ -110,18 +153,21 @@ It uses vanilla's own "silent" flag: once set, the creature's **ambient, hurt an
 
 ### Using the machines
 
-- **Right-click with the matching item**: load it (shears, bucket, fishing rod). The egg collector has no input.
-- **Right-click with an empty hand**: take all the output and the stored XP.
-- **Sneak + right-click with an empty hand**: take the loaded tool back.
-- Hoppers can insert into the input and extract from the output (9 slots). **Attach the hopper to the block you clicked when placing** (the lowest block of the rear half), not the other one.
+- **Every block of a machine works the same**, and every click answers above the hotbar (how much went in, how much came out, what is missing).
+- **Look at a machine**: the screen shows what is inside — the tools loaded, their durability and enchantments, each product and how many, the animals in range, and whether it is full. With Jade installed these lines go into Jade's tooltip.
+- **Right-click with the matching item**: load it (shears, bucket, glass bottle, fishing rod). The egg collector has no input.
+- **Right-click with an empty hand**: open the machine's window (and collect the stored XP). The loaded tools or containers are on top, the output below, your inventory at the bottom; move things slot by slot, Shift-click to transfer quickly, and "Take all" grabs the whole output. Machines with many slots (the milker's output has 128) show them in pages: click `<` `>` or use the mouse wheel. The top right shows how many animals are around, and says in red when a tool is missing.
+- **Sneak + right-click with an empty hand**: take the whole output without opening anything, handy when walking through the farm. What your inventory cannot hold stays in the machine instead of dropping.
+- To take a loaded tool back, pick it up in the window.
+- Hoppers can insert into the input and extract from the output (27 slots for the shearer and egg collector, 128 for the milker, 9 for the fisher). **Attach the hopper to the block you clicked when placing** (the lowest block of the rear half), not the other one.
 - Breaking any block of a machine removes the whole machine, drops its contents, and gives one item.
 - To place one, every block it covers (including the ones above) must be free; the direction you face decides which way it extends.
 
 | Machine | How it works |
 |---|---|
-| Shearer | One animal at a time, 1 durability off the shears; produces wool, mushrooms, ... |
-| Milker | One empty bucket per animal, produces milk buckets; **output is limited only by the buckets you load**; stops when the output is full |
-| Egg Collector | Only takes eggs, other dropped items are left alone |
+| Shearer | One animal at a time, 1 durability off the shears; **holds up to 32 pairs** and goes on with the next when one breaks; stops when the output is full instead of dropping wool on the ground; produces wool, mushrooms, ... |
+| Milker | One empty bucket per animal, produces milk buckets; **holds 8 stacks of containers (128 buckets, or 512 glass bottles)**; with Farmer's Delight it also takes **glass bottles** and fills 4 milk bottles per animal (one bucket's worth, and they stack); **output is limited only by the containers you load**; stops when the output is full |
+| Egg Collector | Only takes eggs (vanilla eggs and other mods' items tagged `forge:eggs`), other dropped items are left alone |
 | Fisher | One catch every 25 s by default (10 s while somebody sits on the stool), from the vanilla fishing loot table (so biomes matter); each level of **Lure** takes 5 s off (minimum 5 s), **Luck of the Sea** improves the loot; 1 durability off the rod per catch; 1–6 XP per catch, stored in the machine |
 
 ### Placing the fisher
@@ -131,6 +177,7 @@ It uses vanilla's own "silent" flag: once set, the creature's **ambient, hurt an
 - The block **in front of the machine's second half** should be water: the bobber is drawn on the water surface, designed for water **one block below** the machine.
 - It needs at least **9 water blocks** around it (3 blocks horizontally, 3 down; configurable).
 - Without a rod it does not work and the model shows no rod.
+- The fisher holds **9 rods**: when one wears out the next takes over. The catch has **256 slots**; when they are full it stops instead of dropping things. Look at it to see how much water is around; too little water or a full machine is said in red.
 
 ## Supported animals
 
@@ -163,6 +210,17 @@ The trough asks each animal what it eats, so every vanilla breedable animal work
 
 In the **world's** `serverconfig/autofeeder-server.toml` (`world/serverconfig/` on a dedicated server):
 
+**Or change it in the game**, without touching the file. Needs operator rights (level 2); changes apply at once and are saved:
+
+| Command | What it does |
+|---|---|
+| `/autofeeder config` | Lists every setting and its value |
+| `/autofeeder config <name>` | Shows one setting: value, allowed range, default and what it does |
+| `/autofeeder config <name> <value>` | Changes it, e.g. `/autofeeder config maxSameTypeNearby 30` |
+| `/autofeeder config <name> reset` | Back to the default |
+
+Tab completes the names; values outside the allowed range are refused. The blacklist takes a comma-separated list, e.g. `/autofeeder config blacklist minecraft:cow,minecraft:pig`, or `none` to empty it.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `range` | 6 | Trough range (a cube around the block, this far in every direction; 1–16) |
@@ -171,8 +229,13 @@ In the **world's** `serverconfig/autofeeder-server.toml` (`world/serverconfig/` 
 | `maxFedPerCycle` | 4 | Animals fed per round |
 | `babyFeedMinSeconds` | 300 | Babies are fed only while they need more than this many seconds |
 | `blacklist` | `[]` | Entity ids never fed, e.g. `["minecraft:wolf", "alexsmobs:grizzly_bear"]`; they still count towards the cap |
+| `pauseWhenBreedingFails` | `true` | Pause a species for 10 minutes when two feedings in a row produced no baby |
 | `collectXp` | `true` | Absorb the XP orbs breeding drops |
 | `maxStoredXp` | 2000 | XP one trough or machine can hold |
+| `clawMachineCapacity` | 6 | How many animals one claw machine holds |
+| `clawGrabChance` | 0.7 | Chance that the claw holds on in play mode (factory mode never misses) |
+| `clawFactoryKeep` | 2 | In factory mode, how many animals of each species stay in the machine |
+| `clawFactoryCooldownTicks` | 60 | In factory mode, ticks of rest between two catches |
 | `autoDoorRadius` | 2 | How close a player must be on the **front** of an automatic door, gate or sliding door |
 | `autoDoorCloseMargin` | 0.0 | How many blocks beyond the opening distance a player must be before the door closes; 0 closes it as soon as they are out of reach, raise it if it flutters on the edge |
 | `autoDoorBackRadius` | 1 | The same on the **back** (the side it faces, usually inside a house) |
