@@ -1,0 +1,204 @@
+package com.xiaofeiwu.autofeeder;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** What a console knows: the report of the line it watches, made once a second on the server and sent when it changes. */
+public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
+
+    /** How far a console looks for a line motor. */
+    public static final int REACH = 32;
+
+    private Component title = Component.translatable("report.autofeeder.no_line", REACH);
+    private List<LineMotorBlockEntity.Row> rows = List.of();
+    private boolean found;
+    private boolean muted;
+    private boolean halted;
+    private CompoundTag sent = new CompoundTag();
+
+    public LineConsoleBlockEntity(BlockPos pos, BlockState state) {
+        super(ModRegistry.LINE_CONSOLE_BE.get(), pos, state);
+    }
+
+    public Component title() {
+        return title;
+    }
+
+    public List<LineMotorBlockEntity.Row> rows() {
+        return rows;
+    }
+
+    public boolean found() {
+        return found;
+    }
+
+    public boolean muted() {
+        return muted;
+    }
+
+    /** The worst there is: 0 fine, 1 worth a look, 2 the line cannot do its work. */
+    public int worst() {
+        int worst = 0;
+        for (LineMotorBlockEntity.Row row : rows) {
+            worst = Math.max(worst, row.level());
+        }
+        return worst;
+    }
+
+    public boolean halted() {
+        return halted;
+    }
+
+    /** The knife switch: stops the line this console watches, or starts it again. */
+    public void toggleLine(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.player.Player player) {
+        LineMotorBlockEntity motor = LineMotorBlockEntity.nearest(level, worldPosition, REACH);
+        if (motor == null) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable("report.autofeeder.no_line", REACH), true);
+            }
+            return;
+        }
+        motor.setHalted(!motor.halted());
+        halted = motor.halted();
+        level.setBlock(worldPosition, getBlockState().setValue(LineConsoleBlock.ON, !halted), Block.UPDATE_ALL);
+        level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.6F, halted ? 0.5F : 0.7F);
+        level.playSound(null, worldPosition, halted ? SoundEvents.BEACON_DEACTIVATE : SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 0.5F, 1.4F);
+        if (player != null) {
+            player.displayClientMessage(Component.translatable(halted ? "message.autofeeder.console.line_stopped" : "message.autofeeder.console.line_started"), true);
+        }
+        tell();
+    }
+
+    public boolean toggleMuted() {
+        muted = !muted;
+        tell();
+        return muted;
+    }
+
+    public void serverTick() {
+        long now = level.getGameTime();
+        if ((now + worldPosition.asLong()) % 20 != 0) {
+            return;
+        }
+        LineMotorBlockEntity motor = LineMotorBlockEntity.nearest(level, worldPosition, REACH);
+        found = motor != null;
+        title = found ? motor.title() : Component.translatable("report.autofeeder.no_line", REACH);
+        rows = found ? motor.report() : List.of();
+        halted = found && motor.halted();
+        boolean alarm = worst() >= 2;
+        BlockState now_ = getBlockState();
+        if (now_.getValue(BlockStateProperties.LIT) != alarm || now_.getValue(LineConsoleBlock.ON) == halted) {
+            boolean rang = now_.getValue(BlockStateProperties.LIT) != alarm;
+            level.setBlock(worldPosition, now_.setValue(BlockStateProperties.LIT, alarm).setValue(LineConsoleBlock.ON, !halted), Block.UPDATE_ALL);
+            if (rang) { // the signal comes out of every cell of it
+                net.minecraft.core.Direction facing = now_.getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING);
+                for (int part = 1; part < 6; part++) {
+                    level.updateNeighborsAt(LineConsoleBlock.cell(worldPosition, facing, part), now_.getBlock());
+                }
+            }
+        }
+        if (alarm && !muted && (now / 20) % 3 == 0) {
+            level.playSound(null, worldPosition, SoundEvents.NOTE_BLOCK_BIT.get(), SoundSource.BLOCKS, 0.6F, 1.6F);
+        }
+        CompoundTag state = new CompoundTag();
+        write(state);
+        if (!state.equals(sent)) {
+            sent = state;
+            tell();
+        }
+    }
+
+    private void tell() {
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    @Override
+    public List<Component> describe() {
+        List<Component> out = new ArrayList<>();
+        out.add(title);
+        int shown = 0;
+        for (LineMotorBlockEntity.Row row : rows) {
+            if (row.level() > 0 && shown++ < 5) {
+                out.add(row.text().copy().withStyle(row.level() >= 2 ? ChatFormatting.RED : ChatFormatting.YELLOW));
+            }
+        }
+        if (found && shown == 0) {
+            out.add(Component.translatable("report.autofeeder.all_fine").withStyle(ChatFormatting.GREEN));
+        }
+        out.add(Component.translatable(muted ? "info.autofeeder.console.hint_muted" : "info.autofeeder.console.hint").withStyle(ChatFormatting.DARK_GRAY));
+        return out;
+    }
+
+    private void write(CompoundTag tag) {
+        tag.putString("Title", Component.Serializer.toJson(title));
+        tag.putBoolean("Found", found);
+        tag.putBoolean("Muted", muted);
+        tag.putBoolean("Halted", halted);
+        ListTag list = new ListTag();
+        for (LineMotorBlockEntity.Row row : rows) {
+            CompoundTag entry = new CompoundTag();
+            entry.putInt("Level", row.level());
+            entry.put("Icon", row.icon().save(new CompoundTag()));
+            entry.putString("Text", Component.Serializer.toJson(row.text()));
+            list.add(entry);
+        }
+        tag.put("Rows", list);
+    }
+
+    @Override
+    protected void saveAdditional(@NotNull CompoundTag tag) {
+        super.saveAdditional(tag);
+        tag.putBoolean("Muted", muted);
+    }
+
+    @Override
+    public void load(@NotNull CompoundTag tag) {
+        super.load(tag);
+        muted = tag.getBoolean("Muted");
+        if (tag.contains("Rows")) { // what a client is sent
+            Component read = Component.Serializer.fromJson(tag.getString("Title"));
+            title = read == null ? Component.empty() : read;
+            found = tag.getBoolean("Found");
+            halted = tag.getBoolean("Halted");
+            List<LineMotorBlockEntity.Row> list = new ArrayList<>();
+            ListTag saved = tag.getList("Rows", Tag.TAG_COMPOUND);
+            for (int i = 0; i < saved.size(); i++) {
+                CompoundTag entry = saved.getCompound(i);
+                Component text = Component.Serializer.fromJson(entry.getString("Text"));
+                list.add(new LineMotorBlockEntity.Row(entry.getInt("Level"), ItemStack.of(entry.getCompound("Icon")), text == null ? Component.empty() : text));
+            }
+            rows = list;
+        }
+    }
+
+    @Override
+    public @NotNull CompoundTag getUpdateTag() {
+        CompoundTag tag = new CompoundTag();
+        write(tag);
+        return tag;
+    }
+
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+}

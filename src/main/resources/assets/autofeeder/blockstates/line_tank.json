@@ -1,0 +1,7 @@
+{
+ "variants": {
+  "": {
+   "model": "autofeeder:block/line_tank"
+  }
+ }
+}

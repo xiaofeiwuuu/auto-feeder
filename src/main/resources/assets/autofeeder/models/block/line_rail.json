@@ -1,0 +1,106 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "steel": "minecraft:block/polished_deepslate",
+  "flange": "minecraft:block/iron_block",
+  "particle": "minecraft:block/polished_deepslate"
+ },
+ "elements": [
+  {
+   "from": [
+    5,
+    15,
+    5
+   ],
+   "to": [
+    11,
+    16,
+    11
+   ],
+   "faces": {
+    "down": {
+     "texture": "#flange"
+    },
+    "up": {
+     "texture": "#flange"
+    },
+    "north": {
+     "texture": "#flange"
+    },
+    "south": {
+     "texture": "#flange"
+    },
+    "west": {
+     "texture": "#flange"
+    },
+    "east": {
+     "texture": "#flange"
+    }
+   }
+  },
+  {
+   "from": [
+    6.5,
+    12,
+    6.5
+   ],
+   "to": [
+    9.5,
+    15,
+    9.5
+   ],
+   "faces": {
+    "down": {
+     "texture": "#steel"
+    },
+    "up": {
+     "texture": "#steel"
+    },
+    "north": {
+     "texture": "#steel"
+    },
+    "south": {
+     "texture": "#steel"
+    },
+    "west": {
+     "texture": "#steel"
+    },
+    "east": {
+     "texture": "#steel"
+    }
+   }
+  },
+  {
+   "from": [
+    5,
+    11,
+    5
+   ],
+   "to": [
+    11,
+    12,
+    11
+   ],
+   "faces": {
+    "down": {
+     "texture": "#flange"
+    },
+    "up": {
+     "texture": "#flange"
+    },
+    "north": {
+     "texture": "#flange"
+    },
+    "south": {
+     "texture": "#flange"
+    },
+    "west": {
+     "texture": "#flange"
+    },
+    "east": {
+     "texture": "#flange"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " L ",
+  "APA",
+  " R "
+ ],
+ "key": {
+  "L": {
+   "item": "autofeeder:line_rail"
+  },
+  "A": {
+   "item": "minecraft:iron_axe"
+  },
+  "P": {
+   "item": "minecraft:piston"
+  },
+  "R": {
+   "item": "minecraft:redstone"
+  }
+ },
+ "result": {
+  "item": "autofeeder:line_blade",
+  "count": 1
+ }
+}

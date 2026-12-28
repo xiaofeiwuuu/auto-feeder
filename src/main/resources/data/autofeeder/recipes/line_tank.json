@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "IGI",
+  "GBG",
+  "IGI"
+ ],
+ "key": {
+  "G": {
+   "item": "minecraft:glass"
+  },
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "B": {
+   "item": "minecraft:bucket"
+  }
+ },
+ "result": {
+  "item": "autofeeder:line_tank",
+  "count": 2
+ }
+}

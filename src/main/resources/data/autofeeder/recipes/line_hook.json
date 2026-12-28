@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " I ",
+  " C ",
+  " H "
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "C": {
+   "item": "minecraft:chain"
+  },
+  "H": {
+   "item": "minecraft:tripwire_hook"
+  }
+ },
+ "result": {
+  "item": "autofeeder:line_hook",
+  "count": 2
+ }
+}

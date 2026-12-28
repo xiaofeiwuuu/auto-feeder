@@ -130,6 +130,8 @@ repositories {
     // }
 
     // Jade, only to compile the optional tooltip plugin against; it is not bundled and not required to run.
+    // Mods to try the dev client with, dropped into ./libs by hand (not in git): see the dependencies below.
+    flatDir { dir 'libs' }
     // JEI, only to compile the optional "how to use" pages against; not bundled, not required.
     maven {
         name = "Jared's maven"
@@ -155,6 +157,11 @@ dependencies {
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
     runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}") // in the dev client only
+    // Butchercraft is only read through its recipes at run time (see Butchering). With its jar in ./libs the dev
+    // client and the game tests run with it; without, they run the line's plain way.
+    if (file('libs/butchercraft-2.4.1.jar').exists()) {
+        runtimeOnly fg.deobf("blank:butchercraft:2.4.1")
+    }
 
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

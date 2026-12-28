@@ -13,6 +13,12 @@
     "autofeeder:slide_door",
     "autofeeder:roller_shutter",
     "autofeeder:slide_door_tall",
-    "autofeeder:claw_machine"
+    "autofeeder:line_rail",
+    "autofeeder:line_motor",
+    "autofeeder:line_grabber",
+    "autofeeder:line_blade",
+    "autofeeder:line_arm",
+    "autofeeder:line_console",
+    "autofeeder:line_tank"
   ]
 }

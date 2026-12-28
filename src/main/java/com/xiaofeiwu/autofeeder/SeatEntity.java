@@ -40,9 +40,9 @@ public class SeatEntity extends Entity {
         }
     }
 
-    /** The blocks a seat belongs to: the fisher's stool and the claw machine's. */
+    /** The block a seat belongs to: the fisher's stool. */
     private static boolean isSeatBlock(net.minecraft.world.level.block.Block block) {
-        return block instanceof FisherBlock || block instanceof ClawMachineBlock;
+        return block instanceof FisherBlock;
     }
 
     public BlockPos stool() {

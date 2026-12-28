@@ -47,7 +47,7 @@ public final class MachineHud implements IGuiOverlay {
     @Nullable
     public static InfoSource sourceAt(net.minecraft.world.level.Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        BlockPos at = state.getBlock() instanceof TwoPartBlock block ? block.entityPos(state, pos) : pos;
+        BlockPos at = state.getBlock() instanceof TwoPartBlock block ? block.entityPos(state, pos) : state.getBlock() instanceof LineConsoleBlock ? LineConsoleBlock.main(state, pos) : pos;
         return level.getBlockEntity(at) instanceof InfoSource source ? source : null;
     }
 

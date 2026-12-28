@@ -34,7 +34,6 @@ public final class ClientSetup {
         event.enqueueWork(() -> {
             MenuScreens.register(ModRegistry.TRASH_MENU.get(), TrashScreen::new);
             MenuScreens.register(ModRegistry.MACHINE_MENU.get(), MachineScreen::new);
-            MenuScreens.register(ModRegistry.CLAW_MENU.get(), ClawScreen::new);
         });
     }
 
@@ -44,6 +43,8 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModRegistry.FISHER_BE.get(), FisherRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.SLIDING_DOOR_BE.get(), SlidingDoorRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.ROLLER_SHUTTER_BE.get(), RollerShutterRenderer::new);
-        event.registerBlockEntityRenderer(ModRegistry.CLAW_MACHINE_BE.get(), ClawMachineRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_MOTOR_BE.get(), LineRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_STATION_BE.get(), LineStationRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_TANK_BE.get(), LineTankRenderer::new);
     }
 }

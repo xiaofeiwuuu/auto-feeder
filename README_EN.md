@@ -28,7 +28,6 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | **Automatic Fence Gate** | 1×1 | The same, as a fence gate |
 | **Tall Sliding Glass Door** | 4 wide × 3 high | The same door, 3 blocks high (2.85 blocks of clearance under the header) |
 | **Sliding Glass Door** | 4 wide × 2 high | The two middle blocks hold two glass leaves that **slide into the outermost blocks when it opens**; opens when a player is near, closes when they are gone |
-| **Claw Machine** | 4×4×4 | Animals are kept in a glass cabinet and a claw catches them. **Play mode**: you steer it and it can miss. **Factory mode**: it runs by itself, never misses, and delivers the animals to the exit, onto your conveyor line |
 | **Roller Shutter Door** | 3 wide × 3 high | The curtain hangs from a roll housing at the top; it rolls up one block at a time when a player comes near, and comes down when they are gone |
 | **Potion of Silence** | item | Makes creatures stop making any sound (ambient, hurt, steps); use it on one creature, or drink it to silence everything around you |
 | **Trash Can** | 1×1 | Right-click opens a window showing your inventory: **click an item to destroy it**; one slot takes back what was destroyed last; hoppers can feed it |
@@ -47,7 +46,6 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | Automatic Fence Gate | any fence gate + redstone + tripwire hook (shapeless) |
 | Sliding Glass Door | 5 glass + 2 iron ingots + redstone + tripwire hook (`GGG / IRI / GTG`) |
 | Tall Sliding Glass Door | 6 glass + 1 iron ingot + redstone + tripwire hook (`GGG / GIG / GRT`) |
-| Claw Machine | 5 glass + piston + 2 iron ingots + redstone (`GGG / GPG / IRI`) |
 | Roller Shutter Door | 3 iron ingots + 3 iron bars + redstone + tripwire hook + piston (`III / BBB / RTP`) |
 | Potion of Silence | glass bottle + 2 white wool + slimeball (shapeless) |
 | Trash Can | 1 iron trapdoor + 5 iron ingots (` T / N N / NNN`, T is the trapdoor) |
@@ -86,45 +84,6 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 - **Clear glass, no frame above or below, no sill**, just a slim silver header (about 1.85 blocks of clearance, so a player walks straight through). **Monsters and animals do not**: they treat it as a wall.
 - **It slides smoothly**: the two glass leaves move for about 0.7 s, easing in and out, visibly like a piston. The animation is drawn by the client and **has nothing to do with graphics settings**, so it also plays on the lowest ones.
 - **No redstone control.**
-
-### Claw Machine
-
-**Structure**: 4 wide × 4 deep × 4 high (64 blocks). Starting from the block you click, 4 blocks run **away from you** (the way you face), 4 to your **right**, and 4 up; **stand in front, facing the machine, when you place it**. The three lower layers are a 4×4 play area with clear glass all round, where animals walk about; the front is a red cabinet with a window above it and, on its face, a joystick, a big red button, a coin slot and the **prize flap** at the lower right; the top is the machine room, with the rails the claw runs on under its ceiling.
-
-**Putting animals in**: **lead an animal** to the machine and **right-click it**: the animal is put inside and the lead comes off. Only **animals** are taken; **ones that are too big** (wider than 1.6 or taller than 2.8 blocks, such as camels) do not fit; by default up to 10 (`clawMachineCapacity`).
-**Letting them out**: "Let all out" in the small panel; they appear in front of the prize flap.
-
-**Driving it (no pop-up: you watch the claw while you play)**: **right-click the machine with an empty hand** and you **sit down on the stool in front of it** (that spot must be free: the two blocks right in front of the middle column). Once seated **your view is completely free** and nothing covers the screen:
-
-| Key | What it does |
-|---|---|
-| **W / A / S / D** | Move the claw (W goes in, S comes out, A goes left, D goes right); **hold to keep it moving** |
-| **Right-click the machine** | Grab |
-| **Shift** | Get up (the vanilla dismount key) |
-
-A hint is shown at the bottom of the screen. **Only one person can sit at a time.**
-
-**The small panel** (**sneak + right-click the machine**): only for **changing between factory and play mode** and **letting all the animals out**, and it shows the mode, what the claw is doing, how many animals are inside and how much food is stored. **You never need it to play.**
-
-**The animation**: the claw **glides** along the rails in the ceiling to where you steer it, **goes down**, its three prongs **close**, it **goes up**, **carries** the animal over the prize flap, **opens**, and the animal comes out on the ground in front of the flap. Every step is a continuous animation, **has nothing to do with graphics settings**, and you **can always see it**.
-
-**Two modes** (switch in the small panel, only while the claw is idle):
-
-| | Play mode | Factory mode |
-|---|---|---|
-| Who steers | You, sitting at the machine with WASD and right-click | **The machine itself** (sitting does nothing, and says so) |
-| Can it miss | **Yes**: by default it holds on 70% of the time (`clawGrabChance`); empty-handed grabs are reported | **No**: the claw **follows** the chosen animal down, so it always succeeds |
-| What it takes | The nearest animal under the claw | **Adults** only, and **it leaves at least 2 of each species** (`clawFactoryKeep`) to keep breeding; babies are left alone |
-| Where it goes | In front of the prize flap | In front of the prize flap, **onto your conveyor line** (a water channel, say); while an animal is still standing there it **waits**, so they do not pile up |
-| Pace | Yours | A 3-second rest after each catch (`clawFactoryCooldownTicks`), about 4 to 5 seconds per round |
-
-**Raising animals in it**: put **food** in (right-click with food in hand, or attach a hopper to **the block you clicked when placing**) and the animals inside **breed by themselves** like at a feed trough, and babies are brought on; it stops breeding when full. So "raise → breed → caught automatically → you butcher them" is a complete loop.
-
-**Limits**:
-- **The claw is built from blocks**: a red head, three light grey prongs, a chain; it will not look like a real claw.
-- **A held animal is placed under the claw on every tick**; it is not really hanging. Other players see its position refreshed every few ticks, so it may jitter a little.
-- **No redstone control and no fee.**
-- One machine does one thing at a time; when several players use it at once, the later press is ignored.
 
 ### Roller Shutter Door
 
@@ -181,6 +140,14 @@ It uses vanilla's own "silent" flag: once set, the creature's **ambient, hurt an
 - Without a rod it does not work and the model shows no rod.
 - The fisher holds **9 rods**: when one wears out the next takes over. The catch has **256 slots**; when they are full it stops instead of dropping things. Look at it to see how much water is around; too little water or a full machine is said in red.
 
+### Overhead conveyor line
+
+Not a machine but a kit of parts to build a factory with. Hang **rail** under a ceiling in a closed loop (up to 256, corners but no branches) with one **line motor** in it, and hang **hooks** on it (right-click the rail). A **grabber** over a pen lifts a grown animal onto an empty hook (2 adults of each kind are always left), a **slaughter blade** turns it into a carcass, and **tool arms** each do one step with the tool you load into them; what comes off drops into the first container below the arm.
+
+A **line console** (two blocks by two: a desk with a knife switch in front, a cabinet two blocks high with the screen behind) within 32 blocks of the motor starts and stops the line with its switch and lists what is wrong with the line and the state of every station (missing grabber or blade, an arm without a tool, a worn tool, buckets running out, no or a full container, which step a carcass is stuck at); while anything is red its lamp is lit, it gives a redstone signal and it beeps (sneak + right-click to silence). With a fluid tank or this mod's trash can straight below a bleeding arm, the blood goes into the tank or away and the empty bucket goes back into the arm.
+
+With **Butchercraft** installed the steps and the yield are that mod's own: bucket (bleed), skinning knife, bone saw, gut knife, butcher knife. Without it any blade cuts a carcass up in one step for twice the ordinary drops. A redstone signal on the motor stops the line. Speed: `lineMoveTicks`, `lineDwellTicks`.
+
 ## Supported animals
 
 The trough asks each animal what it eats, so every vanilla breedable animal works:
@@ -234,10 +201,7 @@ Tab completes the names; values outside the allowed range are refused. The black
 | `pauseWhenBreedingFails` | `true` | Pause a species for 10 minutes when two feedings in a row produced no baby |
 | `collectXp` | `true` | Absorb the XP orbs breeding drops |
 | `maxStoredXp` | 2000 | XP one trough or machine can hold |
-| `clawMachineCapacity` | 6 | How many animals one claw machine holds |
-| `clawGrabChance` | 0.7 | Chance that the claw holds on in play mode (factory mode never misses) |
-| `clawFactoryKeep` | 2 | In factory mode, how many animals of each species stay in the machine |
-| `clawFactoryCooldownTicks` | 60 | In factory mode, ticks of rest between two catches |
+| `lineKeep` | 2 | How many adults of each species a grabber leaves alone |
 | `autoDoorRadius` | 2 | How close a player must be on the **front** of an automatic door, gate or sliding door |
 | `autoDoorCloseMargin` | 0.0 | How many blocks beyond the opening distance a player must be before the door closes; 0 closes it as soon as they are out of reach, raise it if it flutters on the edge |
 | `autoDoorBackRadius` | 1 | The same on the **back** (the side it faces, usually inside a house) |

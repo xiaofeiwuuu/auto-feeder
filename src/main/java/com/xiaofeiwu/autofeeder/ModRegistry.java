@@ -50,6 +50,48 @@ public final class ModRegistry {
     public static final RegistryObject<BlockEntityType<LongFeedTroughBlockEntity>> TROUGH_LONG_BE = BLOCK_ENTITIES.register("feed_trough_long",
             () -> BlockEntityType.Builder.of(LongFeedTroughBlockEntity::new, TROUGH_LONG.get()).build(null));
 
+
+    // ---- the overhead conveyor line ----
+    public static final RegistryObject<Block> LINE_RAIL = BLOCKS.register("line_rail",
+            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.RAIL));
+    public static final RegistryObject<Item> LINE_RAIL_ITEM = ITEMS.register("line_rail",
+            () -> new BlockItem(LINE_RAIL.get(), new Item.Properties()));
+    public static final RegistryObject<Block> LINE_MOTOR = BLOCKS.register("line_motor",
+            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.MOTOR));
+    public static final RegistryObject<Item> LINE_MOTOR_ITEM = ITEMS.register("line_motor",
+            () -> new BlockItem(LINE_MOTOR.get(), new Item.Properties()));
+    public static final RegistryObject<Block> LINE_GRABBER = BLOCKS.register("line_grabber",
+            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.GRABBER));
+    public static final RegistryObject<Item> LINE_GRABBER_ITEM = ITEMS.register("line_grabber",
+            () -> new BlockItem(LINE_GRABBER.get(), new Item.Properties()));
+    public static final RegistryObject<Block> LINE_BLADE = BLOCKS.register("line_blade",
+            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.BLADE));
+    public static final RegistryObject<Item> LINE_BLADE_ITEM = ITEMS.register("line_blade",
+            () -> new BlockItem(LINE_BLADE.get(), new Item.Properties()));
+    public static final RegistryObject<Block> LINE_ARM = BLOCKS.register("line_arm",
+            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.ARM));
+    public static final RegistryObject<Item> LINE_ARM_ITEM = ITEMS.register("line_arm",
+            () -> new BlockItem(LINE_ARM.get(), new Item.Properties()));
+    public static final RegistryObject<Block> LINE_CONSOLE = BLOCKS.register("line_console",
+            () -> new LineConsoleBlock(BlockBehaviour.Properties.of().pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK).strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()
+                    .lightLevel(state -> state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT) ? 7 : 3)));
+    public static final RegistryObject<Item> LINE_CONSOLE_ITEM = ITEMS.register("line_console",
+            () -> new BlockItem(LINE_CONSOLE.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineConsoleBlockEntity>> LINE_CONSOLE_BE = BLOCK_ENTITIES.register("line_console",
+            () -> BlockEntityType.Builder.of(LineConsoleBlockEntity::new, LINE_CONSOLE.get()).build(null));
+    public static final RegistryObject<Block> LINE_TANK = BLOCKS.register("line_tank",
+            () -> new LineTankBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()
+                    .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false)));
+    public static final RegistryObject<Item> LINE_TANK_ITEM = ITEMS.register("line_tank",
+            () -> new BlockItem(LINE_TANK.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineTankBlockEntity>> LINE_TANK_BE = BLOCK_ENTITIES.register("line_tank",
+            () -> BlockEntityType.Builder.of(LineTankBlockEntity::new, LINE_TANK.get()).build(null));
+    public static final RegistryObject<Item> LINE_HOOK = ITEMS.register("line_hook", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineMotorBlockEntity>> LINE_MOTOR_BE = BLOCK_ENTITIES.register("line_motor",
+            () -> BlockEntityType.Builder.of(LineMotorBlockEntity::new, LINE_MOTOR.get()).build(null));
+    public static final RegistryObject<BlockEntityType<LineStationBlockEntity>> LINE_STATION_BE = BLOCK_ENTITIES.register("line_station",
+            () -> BlockEntityType.Builder.of(LineStationBlockEntity::new, LINE_GRABBER.get(), LINE_BLADE.get(), LINE_ARM.get()).build(null));
+
     private static BlockBehaviour.Properties machineProps() {
         return BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.STONE).noOcclusion().requiresCorrectToolForDrops();
     }
@@ -68,8 +110,6 @@ public final class ModRegistry {
     public static final RegistryObject<BlockEntityType<TrashCanBlockEntity>> TRASH_CAN_BE = BLOCK_ENTITIES.register("trash_can",
             () -> BlockEntityType.Builder.of(TrashCanBlockEntity::new, TRASH_CAN.get()).build(null));
 
-    public static final RegistryObject<MenuType<ClawMenu>> CLAW_MENU = MENUS.register("claw_machine",
-            () -> IForgeMenuType.create(ClawMenu::new));
     public static final RegistryObject<MenuType<MachineMenu>> MACHINE_MENU = MENUS.register("machine",
             () -> IForgeMenuType.create(MachineMenu::new));
     public static final RegistryObject<MenuType<TrashMenu>> TRASH_MENU = MENUS.register("trash_can",
@@ -106,14 +146,6 @@ public final class ModRegistry {
             () -> BlockEntityType.Builder.of(RollerShutterBlockEntity::new, ROLLER_SHUTTER.get()).build(null));
     public static final RegistryObject<Item> ROLLER_SHUTTER_ITEM = ITEMS.register("roller_shutter",
             () -> new BlockItem(ROLLER_SHUTTER.get(), new Item.Properties()));
-
-    public static final RegistryObject<Block> CLAW_MACHINE = BLOCKS.register("claw_machine",
-            () -> new ClawMachineBlock(BlockBehaviour.Properties.of().strength(3.0F, 6.0F).sound(SoundType.METAL).noOcclusion()
-                    .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false).requiresCorrectToolForDrops()));
-    public static final RegistryObject<Item> CLAW_MACHINE_ITEM = ITEMS.register("claw_machine",
-            () -> new BlockItem(CLAW_MACHINE.get(), new Item.Properties()));
-    public static final RegistryObject<BlockEntityType<ClawMachineBlockEntity>> CLAW_MACHINE_BE = BLOCK_ENTITIES.register("claw_machine",
-            () -> BlockEntityType.Builder.of(ClawMachineBlockEntity::new, CLAW_MACHINE.get()).build(null));
 
     /** Invisible: what a player rides to sit on the fisher's stool. */
     public static final RegistryObject<EntityType<SeatEntity>> SEAT = ENTITIES.register("seat",
@@ -179,9 +211,16 @@ public final class ModRegistry {
             event.accept(SHEARER_ITEM);
             event.accept(MILKER_ITEM);
             event.accept(EGG_COLLECTOR_ITEM);
+            event.accept(LINE_RAIL_ITEM);
+            event.accept(LINE_MOTOR_ITEM);
+            event.accept(LINE_GRABBER_ITEM);
+            event.accept(LINE_BLADE_ITEM);
+            event.accept(LINE_ARM_ITEM);
+            event.accept(LINE_HOOK);
+            event.accept(LINE_CONSOLE_ITEM);
+            event.accept(LINE_TANK_ITEM);
             event.accept(FISHER_ITEM);
             event.accept(TRASH_CAN_ITEM);
-            event.accept(CLAW_MACHINE_ITEM);
         }
     }
 }

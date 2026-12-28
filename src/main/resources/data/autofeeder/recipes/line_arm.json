@@ -1,0 +1,26 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " L ",
+  " P ",
+  "IRI"
+ ],
+ "key": {
+  "L": {
+   "item": "autofeeder:line_rail"
+  },
+  "P": {
+   "item": "minecraft:piston"
+  },
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "R": {
+   "item": "minecraft:redstone"
+  }
+ },
+ "result": {
+  "item": "autofeeder:line_arm",
+  "count": 1
+ }
+}

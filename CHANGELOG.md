@@ -5,11 +5,17 @@
 - **改名**：自动喂食槽 → **懒人农场 · Lazy Farm**，jar 文件名改为 `lazy-farm-forge-1.20.1-<版本>.jar`。模组 ID 仍是 `autofeeder`，旧存档不受影响。升级时要删掉旧的 `auto-feeder-forge-*.jar`。
 - **版本号**：每次构建自动加一（0.2.1、0.2.2……），内容不同的 jar 不会再有相同的版本号。进入别人的世界时版本不一致会在聊天栏提示。
 - **JEI 说明页**：每个方块和物品都有一页用法说明。
+- **吊轨流水线工厂**：吊轨、吊轨电机、吊钩、抓取夹、屠宰刀、加工臂。自己盖厂房排工位，动物被夹起来倒挂在吊钩上沿环线一站站加工。装了屠宰工艺（Butchercraft）时走它的全套工序、出它的产物；没装时一步切完，掉落翻倍。
 - 合成出的钓鱼机、剪毛机、挤奶机自带配方里的工具。
 - 两个食物槽并排放置自动合并成长食物槽；长食物槽可以拆回两个食物槽。
-- 娃娃机、机器界面、准星悬停信息、`/autofeeder config` 命令、机器扩容。
+- **流水线控制台**：2×2 占地的 L 型操作台（前面桌面带闸刀开关，后面两格高的大屏机柜）。闸刀开线 / 停线；面板列出整条线的问题和每个工位的状态；有问题时屏幕和顶灯变红、输出红石信号、蜂鸣报警。
+- **储液罐**：每格 32 桶，可上下叠成高罐，玻璃窗看液面；放在放血工位下面接血。
+- **放血的桶自动回收**：加工臂下方是流体储罐或垃圾桶时，血灌进储罐或倒掉，空桶回到加工臂。
+- 流水线的联机同步瘦身：吊钩位置只发两个字节，整只动物的数据只在内容变化时发、并去掉了画面用不到的部分；渲染范围从无限远改为环线本身，64 格外的吊钩不画。
+- **去掉了娃娃机和屠宰机**：它们只是通往工厂的过渡，现在由吊轨流水线取代。旧存档里的这两种方块会消失（里面的动物还在）。
+- 机器界面、准星悬停信息、`/autofeeder config` 命令、机器扩容。
 
-Renamed to Lazy Farm (mod id unchanged). Every build has its own version number, and joining a world whose host has another build says so in chat. JEI "how to use" pages for everything. Crafted fishers, shearers and milkers come with the tool of their recipe. Two feed troughs side by side join into a long one. Claw machine, machine screens, look-at info, `/autofeeder config`.
+Renamed to Lazy Farm (mod id unchanged). Every build has its own version number, and joining a world whose host has another build says so in chat. JEI "how to use" pages for everything. Crafted fishers, shearers and milkers come with the tool of their recipe. Two feed troughs side by side join into a long one. An overhead conveyor line to build a factory with: rail, motor, hooks, grabber, slaughter blade and tool arms; with Butchercraft it works carcasses through that mod's own steps. The claw machine and the butcher are gone, replaced by the line. Machine screens, look-at info, `/autofeeder config`.
 
 ## 0.1.0 — 首个版本 / First release
 

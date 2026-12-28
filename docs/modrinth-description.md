@@ -22,7 +22,6 @@
 | **Automatic Fence Gate** | 1×1 | The same, as a fence gate |
 | **Tall Sliding Glass Door** | 4×3 | The same door, 3 blocks high |
 | **Sliding Glass Door** | 4×2 | Clear glass: fixed panes at both ends, and two leaves that **slide smoothly** apart behind them when a player comes near. The wall is shut whether it is open or closed |
-| **Claw Machine** | 4×4×4 | Animals live in a glass cabinet and a claw catches them with a full animation. **You sit at the machine and drive it with W A S D and a right-click, with nothing covering the screen.** Play mode: you steer, it can miss. Factory mode: it runs itself, never misses, and delivers to a conveyor exit; it keeps breeders inside, and food makes them breed |
 | **Roller Shutter Door** | 3×3 | A curtain that **rolls up smoothly** when a player comes near, and down when they are gone. Never comes down on someone |
 | **Potion of Silence** | item | Makes creatures stop making sounds. Right-click one creature, or drink it to silence everything around you. Works for clients without the mod |
 | **Trash Can** | 1×1 | Right-click opens a window with your inventory: click an item to destroy it (left = stack, right = one). A slot takes back what was destroyed last. Hoppers can feed it, so it doubles as a waste outlet |
@@ -52,7 +51,6 @@ All machines work with **hoppers** (insert into the input, extract from the 9-sl
 | Automatic Fence Gate | any fence gate + redstone + tripwire hook |
 | Sliding Glass Door | 5 glass + 2 iron ingots + redstone + tripwire hook |
 | Tall Sliding Glass Door | 6 glass + 1 iron ingot + redstone + tripwire hook |
-| Claw Machine | 5 glass + piston + 2 iron ingots + redstone |
 | Roller Shutter Door | 3 iron ingots + 3 iron bars + redstone + tripwire hook + piston |
 | Potion of Silence | glass bottle + 2 white wool + slimeball |
 | Trash Can | 1 iron trapdoor + 5 iron ingots |
@@ -116,7 +114,6 @@ The trough asks every animal what it eats, so **every vanilla breedable animal w
 | **自动栅栏门** | 1×1 | 同上，是栅栏门 |
 | **推拉玻璃门（高款）** | 4×3 | 同上，门高 3 格 |
 | **推拉玻璃门** | 4×2 | 无色透明玻璃：两侧是固定玻璃，两扇门板在它们后面**平滑滑开**。开着关着，墙面都是封死的 |
-| **娃娃机** | 4×4×4 | 玻璃柜里养动物，爪子抓取有完整动画。**你坐在机器前用 WASD 和右键操作，画面不被任何窗口挡住。**娱乐模式：你操作，会失手。工厂模式：自动运行、必成功，送到流水线出口；会留种继续繁殖，放食物就能繁殖 |
 | **卷帘门** | 3×3 | 玩家走近，门帘**平滑地卷起**，走远放下，不会压到人 |
 | **哑巴药** | 物品 | 让生物闭嘴，不再发出声音。右键单只生物，或喝下让周围所有生物闭嘴。客户端不装 mod 也生效 |
 | **垃圾桶** | 1×1 | 右键打开一个显示背包的界面：点哪个物品就销毁哪个（左键整组，右键 1 个）。有一格可以取回最近销毁的。漏斗也能往里塞，可以当废料出口 |
@@ -146,7 +143,6 @@ The trough asks every animal what it eats, so **every vanilla breedable animal w
 | 自动栅栏门 | 任意栅栏门 + 红石 + 绊线钩 |
 | 推拉玻璃门 | 5 玻璃 + 2 铁锭 + 红石 + 绊线钩 |
 | 推拉玻璃门（高款） | 6 玻璃 + 1 铁锭 + 红石 + 绊线钩 |
-| 娃娃机 | 5 玻璃 + 活塞 + 2 铁锭 + 红石 |
 | 卷帘门 | 3 铁锭 + 3 铁栏杆 + 红石 + 绊线钩 + 活塞 |
 | 哑巴药 | 玻璃瓶 + 2 白色羊毛 + 粘液球 |
 | 垃圾桶 | 1 铁活板门 + 5 铁锭 |

@@ -33,6 +33,8 @@ public class MachineGameTests {
 
     private static final BlockPos ORIGIN = new BlockPos(4, 1, 4);
     private static final Direction FACING = Direction.EAST;
+    /** With Butchercraft a cow is not cut up in one go: it becomes its carcass, worked through its steps. */
+    private static final boolean BUTCHERCRAFT = net.minecraftforge.fml.ModList.get().isLoaded("butchercraft");
     private static final int LONG_ENOUGH = 400; // two working rounds of the slowest machine, with room to spare
 
     /** A stone floor and the machine on it; returns the machine's block entity. */
@@ -559,5 +561,270 @@ public class MachineGameTests {
         small.setPlacedBy(level, apart.east(), small.defaultBlockState(), sneaking, ItemStack.EMPTY);
         check(level.getBlockState(apart).is(small) && level.getBlockState(apart.east()).is(small), "sneaking should keep two troughs apart");
         h.succeed();
+    }
+
+    /** A loop of rail 5 by 3 under the ceiling of the test room, the stations in a row over one side. Returns the motor. */
+    private static LineMotorBlockEntity line(GameTestHelper h) {
+        for (int x = 0; x < 9; x++) {
+            for (int z = 0; z < 9; z++) {
+                h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+            }
+        }
+        for (int x = 1; x <= 5; x++) {
+            for (int z = 1; z <= 3; z++) {
+                if (x == 1 || x == 5 || z == 1 || z == 3) {
+                    h.setBlock(new BlockPos(x, 5, z), ModRegistry.LINE_RAIL.get());
+                }
+            }
+        }
+        h.setBlock(new BlockPos(1, 5, 2), ModRegistry.LINE_MOTOR.get());
+        h.setBlock(new BlockPos(2, 5, 1), ModRegistry.LINE_GRABBER.get());
+        h.setBlock(new BlockPos(3, 5, 1), ModRegistry.LINE_BLADE.get());
+        h.setBlock(new BlockPos(4, 5, 1), ModRegistry.LINE_ARM.get());
+        h.setBlock(new BlockPos(4, 1, 1), Blocks.CHEST);
+        LineMotorBlockEntity motor = (LineMotorBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(1, 5, 2)));
+        motor.setHeading(Direction.NORTH);
+        return motor;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void lineGrabsSlaughtersAndCutsUp(GameTestHelper h) {
+        if (BUTCHERCRAFT) {
+            h.succeed(); // see lineWorksThroughButchercraftsSteps
+            return;
+        }
+        LineMotorBlockEntity motor = line(h);
+        ((LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)))).setTool(new ItemStack(Items.IRON_SWORD));
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) == null, "the second hook was refused");
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) != null, "two hooks in one cell");
+        check(motor.status() == LineMotorBlockEntity.Status.OK && motor.length() == 12, "loop: " + motor.status() + ", " + motor.length() + " cells");
+        h.runAfterDelay(560, () -> {
+            long alive = cows.stream().filter(net.minecraft.world.entity.LivingEntity::isAlive).count();
+            check(alive == 2, "two cows should be left to breed, alive: " + alive);
+            var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 1, 1)));
+            int beef = chest.countItem(Items.BEEF);
+            check(beef >= 4, "beef in the chest under the arm (two cows, rolled twice each): " + beef);
+            check(motor.hooks().stream().allMatch(hook -> hook.kind == LineMotorBlockEntity.EMPTY), "a hook still carries something");
+            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).isEmpty(), "something fell on the floor");
+            ItemStack sword = ((LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)))).tool();
+            check(sword.getDamageValue() == 2, "the arm's sword should be worn by 2, is " + sword.getDamageValue());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void lineKnowsWhenItsLoopIsBroken(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        BlockPos anywhere = h.absolutePos(new BlockPos(5, 5, 2));
+        check(motor.addHook(anywhere) == null && motor.status() == LineMotorBlockEntity.Status.OK, "a closed loop was refused");
+        h.setBlock(new BlockPos(3, 5, 3), Blocks.AIR);
+        h.runAfterDelay(80, () -> {
+            check(motor.status() == LineMotorBlockEntity.Status.OPEN, "a gap in the rail: " + motor.status());
+            check(motor.hookCount() == 1, "the hook was lost with the loop");
+            h.setBlock(new BlockPos(3, 5, 3), ModRegistry.LINE_RAIL.get());
+            h.setBlock(new BlockPos(3, 5, 2), ModRegistry.LINE_RAIL.get()); // joins the two long sides: a branch
+            h.runAfterDelay(80, () -> {
+                check(motor.status() == LineMotorBlockEntity.Status.BRANCH, "a branch in the rail: " + motor.status());
+                check(LineBlock.motorOf(h.getLevel(), h.absolutePos(new BlockPos(5, 5, 3))) == motor, "the motor was not found from the far side");
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void lineWorksThroughButchercraftsSteps(GameTestHelper h) {
+        if (!BUTCHERCRAFT) {
+            h.succeed();
+            return;
+        }
+        LineMotorBlockEntity motor = line(h);
+        // After the grabber and the blade, an arm in each of the next seven cells of the loop, in the order a cow needs.
+        BlockPos[] cells = {new BlockPos(4, 5, 1), new BlockPos(5, 5, 1), new BlockPos(5, 5, 2), new BlockPos(5, 5, 3), new BlockPos(4, 5, 3), new BlockPos(3, 5, 3), new BlockPos(2, 5, 3)};
+        String[] tools = {"minecraft:bucket", "minecraft:bucket", "minecraft:bucket", "butchercraft:skinning_knife", "butchercraft:bone_saw", "butchercraft:gut_knife", "butchercraft:butcher_knife"};
+        for (int i = 0; i < cells.length; i++) {
+            h.setBlock(cells[i], ModRegistry.LINE_ARM.get());
+            Item tool = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(tools[i]));
+            ((LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(cells[i]))).setTool(new ItemStack(tool));
+        }
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, at);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        h.runAfterDelay(145, () -> {
+            LineMotorBlockEntity.Hook hook = motor.hooks().get(0);
+            check(hook.kind == LineMotorBlockEntity.CARCASS && !hook.carcass.isEmpty(), "after the blade the hook should carry Butchercraft's carcass, kind " + hook.kind + " " + hook.carcass);
+            check(Butchering.steps(h.getLevel(), hook.carcass).size() == 7, "a cow carcass has 7 steps, read: " + Butchering.steps(h.getLevel(), hook.carcass).size());
+        });
+        h.runAfterDelay(520, () -> {
+            java.util.Set<String> got = new java.util.HashSet<>();
+            for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8))) {
+                got.add(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(drop.getItem().getItem()).toString());
+            }
+            for (String wanted : new String[]{"butchercraft:blood_fluid_bucket", "butchercraft:cow_hide", "butchercraft:cow_head_item", "butchercraft:heart", "butchercraft:beef_roast"}) {
+                check(got.contains(wanted), "no " + wanted + " came off the line; got " + got);
+            }
+            check(motor.hooks().get(0).kind == LineMotorBlockEntity.EMPTY, "the carcass was not finished: stage " + motor.hooks().get(0).stage);
+            check(((LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(cells[0]))).tool().isEmpty(), "the bucket of the first arm should be used up");
+            h.succeed();
+        });
+    }
+
+    private static boolean says(java.util.List<LineMotorBlockEntity.Row> rows, String keyStart, int level) {
+        for (LineMotorBlockEntity.Row row : rows) {
+            if (row.level() == level && row.text().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text && text.getKey().startsWith(keyStart)) {
+                return true;
+            }
+            // a station's row wraps the state in "N: name: state"
+            if (row.level() == level && row.text().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text) {
+                for (Object arg : text.getArgs()) {
+                    if (arg instanceof net.minecraft.network.chat.Component c && c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents inner && inner.getKey().startsWith(keyStart)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000)
+    public static void consoleRaisesTheAlarmAndSaysWhatIsMissing(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        h.setBlock(new BlockPos(7, 1, 7), ModRegistry.LINE_CONSOLE.get());
+        BlockPos at = h.absolutePos(new BlockPos(7, 1, 7));
+        LineConsoleBlockEntity console = (LineConsoleBlockEntity) h.getLevel().getBlockEntity(at);
+        for (BlockPos cow : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, cow);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused");
+        LineStationBlockEntity arm = (LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)));
+        h.runAfterDelay(45, () -> {
+            check(LineMotorBlockEntity.nearest(h.getLevel(), at, 32) == motor, "the console did not find the motor");
+            check(says(console.rows(), "report.autofeeder.arm_empty", 2), "an arm without a tool should be an alarm");
+            check(h.getLevel().getBlockState(at).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT), "the lamp is not lit");
+            check(h.getLevel().getBlockState(at).getSignal(h.getLevel(), at, Direction.UP) == 15, "no redstone signal with the alarm");
+        });
+        // Nobody loads the arm: the cow is grabbed and slaughtered, and its carcass goes round and round.
+        h.runAfterDelay(900, () -> {
+            check(says(console.rows(), "report.autofeeder.stuck", 2), "a carcass that has gone a whole loop untouched should be reported");
+            arm.setTool(new ItemStack(Items.IRON_SWORD));
+            h.setBlock(new BlockPos(3, 5, 3), Blocks.AIR); // and now the loop is broken
+            h.runAfterDelay(60, () -> {
+                check(console.rows().size() == 1 && console.worst() == 2, "a broken loop is the one thing to say: " + console.rows().size());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void bucketComesBackWhenTheBloodHasSomewhereToGo(GameTestHelper h) {
+        if (!BUTCHERCRAFT) {
+            h.succeed();
+            return;
+        }
+        LineMotorBlockEntity motor = line(h);
+        h.setBlock(new BlockPos(4, 1, 1), ModRegistry.TRASH_CAN.get()); // under the arm: the blood is thrown away
+        LineStationBlockEntity arm = (LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)));
+        arm.setTool(new ItemStack(Items.BUCKET));
+        for (BlockPos cow : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, cow);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused");
+        h.runAfterDelay(200, () -> {
+            check(motor.hooks().get(0).stage == 1, "the carcass should have been bled once, stage " + motor.hooks().get(0).stage);
+            check(arm.tool().is(Items.BUCKET) && arm.tool().getCount() == 1, "the bucket should be back in the arm: " + arm.tool());
+            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).isEmpty(), "something fell on the floor");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void tanksOnTopOfOneAnotherAreOneTallTank(GameTestHelper h) {
+        h.setBlock(new BlockPos(1, 1, 1), ModRegistry.LINE_TANK.get());
+        h.setBlock(new BlockPos(1, 2, 1), ModRegistry.LINE_TANK.get());
+        LineTankBlockEntity low = (LineTankBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(1, 1, 1)));
+        LineTankBlockEntity high = (LineTankBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(1, 2, 1)));
+        var all = high.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER).orElseThrow(() -> new IllegalStateException("no fluid handler"));
+        var water = new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 40_000);
+        var go = net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        check(all.getTankCapacity(0) == 64_000, "two blocks hold 64 buckets, not " + all.getTankCapacity(0));
+        check(all.fill(water, go) == 40_000, "40 buckets should fit");
+        check(low.fluid().getAmount() == 32_000 && high.fluid().getAmount() == 8_000, "it fills from the bottom: " + low.fluid().getAmount() + " / " + high.fluid().getAmount());
+        check(all.fill(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA, 1000), go) == 0, "lava went in on top of water");
+        check(all.fill(water, go) == 24_000, "only 24 buckets of room were left");
+        check(all.drain(10_000, go).getAmount() == 10_000 && high.fluid().getAmount() == 22_000 && low.fluid().getAmount() == 32_000, "it drains from the top");
+        check(h.getLevel().getBlockState(h.absolutePos(new BlockPos(1, 1, 1))).getAnalogOutputSignal(h.getLevel(), h.absolutePos(new BlockPos(1, 1, 1))) == 15, "a full tank reads 15 on a comparator");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void bloodGoesIntoTheTankAndTheBucketBack(GameTestHelper h) {
+        if (!BUTCHERCRAFT) {
+            h.succeed();
+            return;
+        }
+        LineMotorBlockEntity motor = line(h);
+        h.setBlock(new BlockPos(4, 1, 1), ModRegistry.LINE_TANK.get());
+        LineTankBlockEntity tank = (LineTankBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 1, 1)));
+        LineStationBlockEntity arm = (LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)));
+        arm.setTool(new ItemStack(Items.BUCKET));
+        for (BlockPos cow : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, cow);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused");
+        h.runAfterDelay(200, () -> {
+            check(tank.fluid().getAmount() == 1000, "a bucket of blood should be in the tank, there is " + tank.fluid().getAmount() + " of " + tank.fluid().getDisplayName().getString());
+            check(arm.tool().is(Items.BUCKET) && arm.tool().getCount() == 1, "the bucket should be back in the arm: " + arm.tool());
+            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).isEmpty(), "something fell on the floor");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void consoleIsSixBlocksAndItsSwitchStopsTheLine(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        BlockPos main = h.absolutePos(new BlockPos(6, 1, 6));
+        LineConsoleBlock.place(h.getLevel(), main, net.minecraft.core.Direction.NORTH);
+        for (int part = 0; part < 6; part++) {
+            check(h.getLevel().getBlockState(LineConsoleBlock.cell(main, net.minecraft.core.Direction.NORTH, part)).is(ModRegistry.LINE_CONSOLE.get()), "cell " + part + " of the console is missing");
+        }
+        check(LineConsoleBlock.cell(main, net.minecraft.core.Direction.NORTH, 5).equals(main.west().above().south()), "the cabinet stands behind the desk, the switch to the right");
+        LineConsoleBlockEntity console = (LineConsoleBlockEntity) h.getLevel().getBlockEntity(main);
+        for (BlockPos cow : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, cow);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused");
+        console.toggleLine(null);
+        check(motor.halted() && !h.getLevel().getBlockState(main).getValue(LineConsoleBlock.ON), "the switch should have stopped the line");
+        LineStationBlockEntity arm = (LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)));
+        arm.setTool(new ItemStack(Items.IRON_AXE));
+        h.runAfterDelay(50, () -> {
+            check(!h.getLevel().getBlockState(main).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT), "nothing is wrong yet: " + motor.report());
+            arm.setTool(ItemStack.EMPTY);
+        });
+        h.runAfterDelay(100, () -> {
+            BlockPos far = LineConsoleBlock.cell(main, net.minecraft.core.Direction.NORTH, 5);
+            check(h.getLevel().getBlockState(main).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT), "an arm lost its tool: the console should be lit");
+            check(h.getLevel().getBlockState(far).getSignal(h.getLevel(), far, net.minecraft.core.Direction.UP) == 15, "every cell of the console gives the alarm signal");
+            arm.setTool(new ItemStack(Items.IRON_AXE));
+        });
+        h.runAfterDelay(120, () -> {
+            check(motor.hooks().get(0).kind == LineMotorBlockEntity.EMPTY, "a stopped line grabbed something");
+            check(says(motor.report(), "info.autofeeder.line.halted", 1), "the report should say the line is stopped at the console");
+            console.toggleLine(null);
+            check(!motor.halted(), "the switch should have started the line again");
+        });
+        h.runAfterDelay(260, () -> {
+            check(motor.hooks().get(0).kind != LineMotorBlockEntity.EMPTY || h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).size() < 3, "a running line should have grabbed a cow by now");
+            h.getLevel().destroyBlock(LineConsoleBlock.cell(main, net.minecraft.core.Direction.NORTH, 4), false);
+            for (int part = 0; part < 6; part++) {
+                check(h.getLevel().getBlockState(LineConsoleBlock.cell(main, net.minecraft.core.Direction.NORTH, part)).isAir(), "cell " + part + " stayed behind when the console was broken");
+            }
+            h.succeed();
+        });
     }
 }

@@ -1,0 +1,26 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "IRI",
+  "PLP",
+  "IRI"
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "R": {
+   "item": "minecraft:redstone_block"
+  },
+  "P": {
+   "item": "minecraft:piston"
+  },
+  "L": {
+   "item": "autofeeder:line_rail"
+  }
+ },
+ "result": {
+  "item": "autofeeder:line_motor",
+  "count": 1
+ }
+}

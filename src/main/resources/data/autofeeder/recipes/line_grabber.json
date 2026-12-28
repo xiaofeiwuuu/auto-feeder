@@ -1,0 +1,26 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " L ",
+  " S ",
+  "IHI"
+ ],
+ "key": {
+  "L": {
+   "item": "autofeeder:line_rail"
+  },
+  "S": {
+   "item": "minecraft:sticky_piston"
+  },
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "H": {
+   "item": "minecraft:tripwire_hook"
+  }
+ },
+ "result": {
+  "item": "autofeeder:line_grabber",
+  "count": 1
+ }
+}

@@ -24,10 +24,9 @@ public final class FeederConfig {
     public static final ForgeConfigSpec.IntValue AUTO_DOOR_RADIUS;
     public static final ForgeConfigSpec.IntValue AUTO_DOOR_BACK_RADIUS;
     public static final ForgeConfigSpec.DoubleValue AUTO_DOOR_CLOSE_MARGIN;
-    public static final ForgeConfigSpec.IntValue CLAW_CAPACITY;
-    public static final ForgeConfigSpec.DoubleValue CLAW_GRAB_CHANCE;
-    public static final ForgeConfigSpec.IntValue CLAW_FACTORY_KEEP;
-    public static final ForgeConfigSpec.IntValue CLAW_FACTORY_COOLDOWN;
+    public static final ForgeConfigSpec.IntValue LINE_KEEP;
+    public static final ForgeConfigSpec.IntValue LINE_MOVE_TICKS;
+    public static final ForgeConfigSpec.IntValue LINE_DWELL_TICKS;
     public static final ForgeConfigSpec.IntValue MUTE_RADIUS;
     public static final ForgeConfigSpec.IntValue MUTES_PER_POTION;
     public static final ForgeConfigSpec.BooleanValue COLLECT_XP;
@@ -72,14 +71,12 @@ public final class FeederConfig {
         AUTO_DOOR_CLOSE_MARGIN = b.comment("An automatic door closes once every player is this many blocks further away than the distance that "
                         + "opens it. 0 closes it as soon as they are out of reach; raise it if it flutters when somebody stands on the edge.")
                 .defineInRange("autoDoorCloseMargin", 0.0, 0.0, 4.0);
-        CLAW_CAPACITY = b.comment("How many animals one claw machine takes in.")
-                .defineInRange("clawMachineCapacity", 10, 1, 32);
-        CLAW_GRAB_CHANCE = b.comment("Chance that the claw holds on to an animal in entertainment mode (factory mode always succeeds).")
-                .defineInRange("clawGrabChance", 0.7, 0.0, 1.0);
-        CLAW_FACTORY_KEEP = b.comment("In factory mode the claw leaves this many animals of each species in the machine, so they can keep breeding.")
-                .defineInRange("clawFactoryKeep", 2, 0, 16);
-        CLAW_FACTORY_COOLDOWN = b.comment("Ticks the claw rests between two catches in factory mode.")
-                .defineInRange("clawFactoryCooldownTicks", 60, 0, 1200);
+        LINE_KEEP = b.comment("A grabber of a conveyor line leaves this many adults of each species around it alive, so they can keep breeding.")
+                .defineInRange("lineKeep", 2, 0, 64);
+        LINE_MOVE_TICKS = b.comment("Ticks the hooks of a conveyor line take to move on by one block.")
+                .defineInRange("lineMoveTicks", 20, 5, 200);
+        LINE_DWELL_TICKS = b.comment("Ticks the hooks of a conveyor line stand still between two moves, while the stations work.")
+                .defineInRange("lineDwellTicks", 30, 10, 400);
         MUTE_RADIUS = b.comment("Drinking a Potion of Silence silences every creature this many blocks around you.")
                 .defineInRange("muteRadius", 6, 1, 32);
         MUTES_PER_POTION = b.comment("A Potion of Silence in a trough silences this many animals before the next one is opened.")
