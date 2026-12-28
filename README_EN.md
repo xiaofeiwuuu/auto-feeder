@@ -1,4 +1,6 @@
-# Auto Feeder · 自动喂食槽
+# Lazy Farm · 懒人农场
+
+> Formerly "Auto Feeder". The mod id is still `autofeeder`: blocks in old worlds, the config file and the `/autofeeder` command are unaffected.
 
 Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that makes animals breed on their own, and a **shearer, milker, egg collector and fisher** that collect wool, milk, eggs and fish for you. Everything has a population cap and an interval setting, so it will not grind a server to a halt.
 
@@ -9,7 +11,7 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 ## Installation
 
 1. Install **Minecraft 1.20.1** and **Forge 47.x**.
-2. Put `auto-feeder-forge-1.20.1-<version>.jar` into `mods/` (**delete any older version first**).
+2. Put `lazy-farm-forge-1.20.1-<version>.jar` into `mods/` (**delete any older version first, including `auto-feeder-forge-*.jar` from before the rename**).
 3. **Install the same version on the server and on every client.** The mod adds blocks, so a player without it cannot join a server that has it.
 4. No other mod is required.
 

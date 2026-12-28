@@ -12,5 +12,6 @@ public class AutoFeederMod {
     public AutoFeederMod(FMLJavaModLoadingContext context) {
         ModRegistry.register(context.getModEventBus());
         context.registerConfig(ModConfig.Type.SERVER, FeederConfig.SPEC);
+        VersionCheck.register();
     }
 }

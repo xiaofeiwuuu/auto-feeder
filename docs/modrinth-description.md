@@ -1,7 +1,7 @@
 <!-- Modrinth 项目页「Description」直接整段复制粘贴。英文在前，中文在后。
      Paste everything below into the Modrinth Description box. English first, Chinese second. -->
 
-# Auto Feeder
+# Lazy Farm
 
 **Animal-farming automation for Forge 1.20.1.** A **feed trough** that makes animals breed on their own, plus a **shearer, milker, egg collector and fisher** that collect wool, milk, eggs and fish for you. Every machine has a population cap and an interval setting, so a big farm does not grind the server to a halt.
 
@@ -95,7 +95,7 @@ The trough asks every animal what it eats, so **every vanilla breedable animal w
 
 ---
 
-# 自动喂食槽
+# 懒人农场
 
 **Forge 1.20.1 的动物养殖自动化 mod。** **食物槽**让动物自己繁殖，**剪毛机、挤奶机、集蛋机、钓鱼机**替你收羊毛、牛奶、鸡蛋和鱼。每台机器都有数量上限和间隔配置，养大规模农场也不会把服务器拖垮。
 

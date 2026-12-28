@@ -5,11 +5,19 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
-version = mod_version
+// Every build of the jar gets a number of its own (0.2.1, 0.2.2, ...), kept in build.number: two jars with different
+// contents never carry the same version, so it is plain which of two players has the older one.
+def buildNumberFile = file('build.number')
+def buildNumber = buildNumberFile.exists() ? buildNumberFile.text.trim().toInteger() : 0
+if (gradle.startParameter.taskNames.any { it.tokenize(':').last() in ['build', 'jar', 'assemble', 'reobfJar'] }) {
+    buildNumber++
+    buildNumberFile.text = "${buildNumber}\n"
+}
+version = "${mod_version}.${buildNumber}"
 group = mod_group_id
 
 base {
-    archivesName = "auto-feeder-forge-" + minecraft_version
+    archivesName = "lazy-farm-forge-" + minecraft_version
 }
 
 // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
@@ -122,6 +130,12 @@ repositories {
     // }
 
     // Jade, only to compile the optional tooltip plugin against; it is not bundled and not required to run.
+    // JEI, only to compile the optional "how to use" pages against; not bundled, not required.
+    maven {
+        name = "Jared's maven"
+        url = "https://maven.blamejared.com/"
+        content { includeGroup "mezz.jei" }
+    }
     maven {
         name = "Modrinth"
         url = "https://api.modrinth.com/maven"
@@ -138,6 +152,9 @@ dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
     compileOnly fg.deobf("maven.modrinth:jade:11.12.3+forge")
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
+    runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}") // in the dev client only
 
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
@@ -172,7 +189,7 @@ tasks.named('processResources', ProcessResources).configure {
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,
             loader_version_range: loader_version_range,
-            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: project.version.toString(),
             mod_authors: mod_authors, mod_description: mod_description,
     ]
     inputs.properties replaceProperties

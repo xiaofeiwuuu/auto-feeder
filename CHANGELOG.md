@@ -1,5 +1,16 @@
 # 更新日志 / Changelog
 
+## 0.2 — 改名为懒人农场 / Renamed to Lazy Farm
+
+- **改名**：自动喂食槽 → **懒人农场 · Lazy Farm**，jar 文件名改为 `lazy-farm-forge-1.20.1-<版本>.jar`。模组 ID 仍是 `autofeeder`，旧存档不受影响。升级时要删掉旧的 `auto-feeder-forge-*.jar`。
+- **版本号**：每次构建自动加一（0.2.1、0.2.2……），内容不同的 jar 不会再有相同的版本号。进入别人的世界时版本不一致会在聊天栏提示。
+- **JEI 说明页**：每个方块和物品都有一页用法说明。
+- 合成出的钓鱼机、剪毛机、挤奶机自带配方里的工具。
+- 两个食物槽并排放置自动合并成长食物槽；长食物槽可以拆回两个食物槽。
+- 娃娃机、机器界面、准星悬停信息、`/autofeeder config` 命令、机器扩容。
+
+Renamed to Lazy Farm (mod id unchanged). Every build has its own version number, and joining a world whose host has another build says so in chat. JEI "how to use" pages for everything. Crafted fishers, shearers and milkers come with the tool of their recipe. Two feed troughs side by side join into a long one. Claw machine, machine screens, look-at info, `/autofeeder config`.
+
 ## 0.1.0 — 首个版本 / First release
 
 适用于 Minecraft 1.20.1 + Forge 47.x，服务端和客户端都要安装。 / Minecraft 1.20.1, Forge 47.x, required on server and client.
