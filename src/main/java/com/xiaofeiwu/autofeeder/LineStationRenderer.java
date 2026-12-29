@@ -36,20 +36,18 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
         float w = station.working(partialTick);
         switch (station.kind()) {
             case GRABBER -> {
-                // Down at once, then up with the animal: the hook draws the animal rising, this draws what pulls it.
-                // Down at once, then up with the animal; it is back up when the shock comes.
                 int dwell = LineMotorBlockEntity.dwellTicks();
-                float up = Mth.clamp(w * dwell / (dwell - LineMotorBlockEntity.SHOCK_TICKS), 0, 1);
-                float eased = up * up * (3 - 2 * up);
-                double out = w == 0 ? 0.15 : Math.max(0.15, (station.reach() - BODY) * (1 - eased) + BODY * 0);
+                float up = w * dwell / Math.max(1, dwell - LineMotorBlockEntity.SHOCK_TICKS);
+                float grip = smooth(up * 4) * (1 - smooth((up - 0.25F) / 0.75F));
+                double out = Mth.lerp(grip, 0.15, Math.max(0.15, station.reach() + BODY));
                 chain(pose, buffers, 0.5, BODY, 0.5, out, light);
                 double tip = BODY - out;
-                float open = w == 0 ? 0.16F : 0.08F;
+                float open = up < 0.22F || up >= 1 ? 0.16F : 0.08F;
                 for (int i = 0; i < 4; i++) { // four fingers
                     double dx = (i % 2 == 0 ? 1 : -1) * open, dz = (i < 2 ? 1 : -1) * open;
-                    LineRenderer.box(pose, buffers, Blocks.IRON_BLOCK.defaultBlockState(), 0.5 + dx - 0.04, tip - 0.22, 0.5 + dz - 0.04, 0.5 + dx + 0.04, tip, 0.5 + dz + 0.04, light);
+                    LineRenderer.box(pose, buffers, Blocks.IRON_BLOCK.defaultBlockState(), 0.5 + dx - 0.04, tip - 0.22, 0.5 + dz - 0.04, 0.5 + dx + 0.04, tip - 0.01, 0.5 + dz + 0.04, light);
                 }
-                LineRenderer.box(pose, buffers, Blocks.YELLOW_CONCRETE.defaultBlockState(), 0.5 - 0.2, tip - 0.04, 0.5 - 0.2, 0.5 + 0.2, tip + 0.04, 0.5 + 0.2, light);
+                LineRenderer.box(pose, buffers, Blocks.YELLOW_CONCRETE.defaultBlockState(), 0.5 - 0.215, tip - 0.04, 0.5 - 0.215, 0.5 + 0.215, tip + 0.04, 0.5 + 0.215, light); // wider than the open fingers: their outer sides are not level with its own
             }
             case BLADE -> {
                 float swing = w == 0 ? 0 : Mth.sin(w * Mth.PI * 3); // three chops in a stop
@@ -58,25 +56,48 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
                     pose.translate(0.5, 0, 0.5);
                     pose.mulPose(Axis.YP.rotationDegrees(90 * turn));
                     pose.translate(-0.5, 0, -0.5);
-                    tool(station, pose, buffers, BLADE, 0.3, BODY - 0.35 - 0.25 * Math.abs(swing), 0.5, 55 * swing, 1.1F, light);
-                    tool(station, pose, buffers, BLADE, 0.7, BODY - 0.35 - 0.25 * Math.abs(swing), 0.5, -55 * swing + 180, 1.1F, light);
+                    // hung by the end of their handles, swinging from there
+                    gripped(station, pose, buffers, BLADE, 0.36, BODY - 0.02, 0.5, 48 * swing, 1.05F, light);
+                    gripped(station, pose, buffers, BLADE, 0.64, BODY - 0.02, 0.5, -48 * swing, 1.05F, light);
                     pose.popPose();
                 }
             }
             case ARM -> {
                 ItemStack held = station.tool();
-                float out = w == 0 ? 0 : Mth.sin(w * Mth.PI); // folded under the station at rest, stretched out to the carcass at work
-                float saw = w == 0 ? 0 : Mth.sin(w * Mth.PI * 8);
-                float shoulder = Mth.lerp(out, -24, -20), elbow = Mth.lerp(out, 148, 14) + saw * 7;
-                double upper = 0.42, fore = 0.4;
+                float out = smooth(w / 0.24F) * smooth((1 - w) / 0.22F);
+                float action = Mth.clamp((w - 0.22F) / 0.56F, 0, 1);
+                var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(held.getItem());
+                String name = id == null ? "" : id.getPath();
+                float stroke = switch (name) {
+                    case "bone_saw" -> Mth.sin(action * 10 * Mth.PI);
+                    case "bucket", "glass_bottle" -> -smooth(action);
+                    case "skinning_knife" -> Mth.sin(action * Mth.PI);
+                    case "gut_knife" -> -Mth.sin(action * 2 * Mth.PI);
+                    case "shears" -> Mth.sin(action * 6 * Mth.PI);
+                    default -> Mth.sin(action * 4 * Mth.PI);
+                };
+                stroke *= out;
+                boolean collecting = held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE);
+                float flight = station.flight(partialTick);
+                boolean pouring = collecting && !station.stream().isEmpty() && flight >= 0 && flight < 1;
+                if (collecting) {
+                    out = pouring ? 1 - smooth((flight - 0.55F) / 0.45F) : smooth(w / 0.25F);
+                    stroke = pouring ? -out : -smooth(action);
+                }
+                float shoulder = Mth.lerp(out, -24, -21) + stroke * 6;
+                float elbow = Mth.lerp(out, 148, 14) + stroke * (collecting ? 5 : 11);
+                float tilt = pouring ? smooth(flight * 4) * out : 0;
+                float roll = collecting ? -shoulder - elbow - 112 * tilt : stroke * 20;
+                double upper = 0.46, fore = 0.43;
                 pose.pushPose();
                 pose.translate(0.825, BODY - 0.07, 0.5);
-                LineRenderer.box(pose, buffers, STEEL, -0.075, -0.075, -0.075, 0.075, 0.075, 0.075, light);   // the shoulder joint
+                LineRenderer.box(pose, buffers, STEEL, -0.082, -0.082, -0.082, 0.082, 0.082, 0.082, light);   // the shoulder joint: just larger than the body's stub it turns on, or their sides flicker
                 pose.mulPose(Axis.ZP.rotationDegrees(shoulder));
                 LineRenderer.box(pose, buffers, DARK, -0.045, -upper, -0.045, 0.045, 0, 0.045, light);          // the upper arm
                 LineRenderer.box(pose, buffers, STEEL, -0.02, -upper * 0.8, 0.045, 0.02, -upper * 0.2, 0.07, light);  // its piston
                 pose.translate(0, -upper, 0);
                 LineRenderer.box(pose, buffers, STEEL, -0.065, -0.065, -0.065, 0.065, 0.065, 0.065, light);     // the elbow
+                LineRenderer.box(pose, buffers, Blocks.YELLOW_CONCRETE.defaultBlockState(), -0.045, -0.045, -0.085, 0.045, 0.045, 0.085, light);
                 pose.mulPose(Axis.ZP.rotationDegrees(elbow));
                 LineRenderer.box(pose, buffers, DARK, -0.035, -fore, -0.035, 0.035, 0, 0.035, light);           // the forearm
                 pose.translate(0, -fore, 0);
@@ -84,9 +105,15 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
                 LineRenderer.box(pose, buffers, STEEL, -0.05, -0.1, -0.02, -0.025, -0.03, 0.02, light);          // two fingers of the clamp
                 LineRenderer.box(pose, buffers, STEEL, 0.025, -0.1, -0.02, 0.05, -0.03, 0.02, light);
                 if (!held.isEmpty()) {
-                    tool(station, pose, buffers, held, 0, -0.2, 0, 90 + saw * 14, 0.8F, light);
+                    if (collecting) {
+                        LineRenderer.box(pose, buffers, STEEL, -0.026, -0.20, -0.025, 0.026, -0.08, 0.025, light);
+                        tool(station, pose, buffers, held, 0, -0.27, 0, roll, 0.7F, light);
+                    } else {
+                        gripped(station, pose, buffers, held, 0, -0.065, 0, roll, 0.8F, light); // the handle between the fingers, the blade out
+                    }
                 }
                 pose.popPose();
+                delivery(station, partialTick, pose, buffers, light);
             }
             default -> {
             }
@@ -96,13 +123,65 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
         }
     }
 
+    private static float smooth(float x) {
+        float t = Mth.clamp(x, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    private static void delivery(LineStationBlockEntity station, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        float t = station.flight(partial);
+        if (t < 0 || t >= 1 || station.distance() < 1) return;
+        float end = 1 - station.distance() - 0.23F;
+        float start = Math.max(station.stream().isEmpty() ? -1.15F : -0.87F, end + 0.42F);
+        if (!station.stream().isEmpty()) {
+            float bottom = Mth.lerp(smooth(t * 2.4F), start, end);
+            float top = Mth.lerp(smooth((t - 0.55F) / 0.45F), start, end);
+            float width = 0.062F + 0.008F * Mth.sin(t * 6 * Mth.PI);
+            if (top > bottom) LineTankRenderer.drawFluid(station.stream(), pose, buffers, light, 0.5F - width, bottom, top);
+            if (t > 0.42F && t < 0.94F) {
+                float splash = (t - 0.42F) / 0.52F;
+                for (int i = 0; i < 3; i++) {
+                    pose.pushPose();
+                    float angle = i * 2 * Mth.PI / 3;
+                    pose.translate(Mth.sin(angle) * splash * 0.22, 0, Mth.cos(angle) * splash * 0.22);
+                    float y = end + 0.16F + Mth.sin(splash * Mth.PI) * (0.15F + i * 0.05F);
+                    LineTankRenderer.drawFluid(station.stream(), pose, buffers, light, 0.472F, y, y + 0.065F);
+                    pose.popPose();
+                }
+            }
+        }
+        if (!station.sample().isEmpty()) {
+            float arc = Mth.sin(t * Mth.PI);
+            pose.pushPose();
+            pose.translate(0.5 + 0.13 * arc, Mth.lerp(t * t, start, end - 0.12F) + 0.08 * arc, 0.5);
+            // Butchercraft hides are two-block, one-sided carpets. Their FIXED transform faces into the wall.
+            var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(station.sample().getItem());
+            boolean hide = id != null && id.getNamespace().equals("butchercraft") && id.getPath().endsWith("_hide");
+            float size = (hide ? 0.32F : 0.66F) * (1 - smooth((t - 0.82F) / 0.18F));
+            if (hide) {
+                float yaw = Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
+                pose.mulPose(Axis.YP.rotationDegrees(180 - yaw + 24 * arc));
+                pose.mulPose(Axis.ZP.rotationDegrees(32 - 110 * t));
+                pose.mulPose(Axis.XP.rotationDegrees(72));
+                pose.scale(size, size, size);
+                pose.translate(0, 0.48, 0);
+                Minecraft.getInstance().getItemRenderer().renderStatic(station.sample(), ItemDisplayContext.NONE, light,
+                        OverlayTexture.NO_OVERLAY, pose, buffers, station.getLevel(), 0);
+            } else {
+                pose.mulPose(Axis.YP.rotationDegrees(145 * t - 35));
+                tool(station, pose, buffers, station.sample(), 0, 0, 0, -155 * t, size, light);
+            }
+            pose.popPose();
+        }
+    }
+
     /** On each side of a station: its number on the nameplate, and the one lamp of the three that is lit. */
     private static void dressing(LineStationBlockEntity station, PoseStack pose, MultiBufferSource buffers) {
         int state = 0; // green: ready
         if (station.kind() == LineBlock.Kind.ARM) {
             ItemStack held = station.tool();
             boolean low = !held.isEmpty() && (held.isDamageableItem() ? held.getMaxDamage() - held.getDamageValue() <= Math.max(3, held.getMaxDamage() / 10) : held.getCount() <= 2);
-            state = held.isEmpty() ? 2 : low && station.spares() == 0 ? 1 : 0;
+            state = station.blocked() || held.isEmpty() ? 2 : low && station.spares() == 0 ? 1 : 0;
         }
         BlockState lit = (state == 2 ? Blocks.RED_CONCRETE : state == 1 ? Blocks.YELLOW_CONCRETE : Blocks.LIME_CONCRETE).defaultBlockState();
         double x0 = (5.2 + state * 2.1) / 16 - 0.5, x1 = x0 + 1.4 / 16; // green, yellow, red: left to right, as on the model
@@ -113,7 +192,7 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
             pose.pushPose();
             pose.translate(0.5, 0, 0.5);
             pose.mulPose(Axis.YP.rotationDegrees(90 * side));
-            LineRenderer.box(pose, buffers, lit, -x1, 8.4 / 16, 0.5 - 2.75 / 16, -x0, 10.0 / 16, 0.5 - 2.55 / 16 + 0.012, 0xF000F0);
+            LineRenderer.box(pose, buffers, lit, -x1 - 0.003, 8.4 / 16, 0.5 - 2.75 / 16, -x0 + 0.003, 10.0 / 16, 0.5 - 2.55 / 16 + 0.012, 0xF000F0); // a hair wider than the lamp under it
             pose.translate(0, 14.5 / 16.0, 0.5 - 2.7 / 16.0 + 0.002);
             pose.scale(0.0155F, -0.0155F, 0.0155F);
             font.drawInBatch(text, -font.width(text) / 2F, -3.5F, 0xFF1D1E22, false, pose.last().pose(), buffers, net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0, plateLight);
@@ -126,6 +205,21 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
         pose.translate(x - 0.5, top - length, z - 0.5);
         pose.scale(1, (float) length, 1);
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(Blocks.CHAIN.defaultBlockState(), pose, buffers, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+        pose.popPose();
+    }
+
+    /**
+     * A tool held by its handle: the handle's end at (x, y, z), the blade straight down from there, turned by
+     * {@code swing}. Where the handle is in the item's picture, and which way the blade runs, is {@link ToolGrip}'s to say.
+     */
+    private static void gripped(LineStationBlockEntity station, PoseStack pose, MultiBufferSource buffers, ItemStack stack, double x, double y, double z, float swing, float scale, int light) {
+        pose.pushPose();
+        pose.translate(x, y, z);
+        ToolGrip grip = ToolGrip.of(stack);
+        pose.mulPose(Axis.ZP.rotationDegrees(270 - grip.angle() + swing));
+        pose.scale(scale, scale, scale);
+        pose.translate(-grip.x(), -grip.y(), 0);
+        Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers, station.getLevel(), 0);
         pose.popPose();
     }
 

@@ -1,6 +1,12 @@
 package com.xiaofeiwu.autofeeder;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -30,8 +36,32 @@ import org.jetbrains.annotations.Nullable;
  */
 public class LineTankBlock extends BaseEntityBlock {
 
+    static final BooleanProperty TOP = BooleanProperty.create("top");
+    static final BooleanProperty BOTTOM = BooleanProperty.create("bottom");
+
     public LineTankBlock(Properties properties) {
         super(properties);
+        registerDefaultState(defaultBlockState().setValue(TOP, true).setValue(BOTTOM, true));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(TOP, BOTTOM);
+    }
+
+    static BlockState connected(BlockState state, LevelAccessor level, BlockPos pos) {
+        return state.setValue(TOP, !level.getBlockState(pos.above()).is(state.getBlock()))
+                .setValue(BOTTOM, !level.getBlockState(pos.below()).is(state.getBlock()));
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        return connected(defaultBlockState(), ctx.getLevel(), ctx.getClickedPos());
+    }
+
+    @Override
+    public BlockState updateShape(BlockState state, Direction side, BlockState other, LevelAccessor level, BlockPos pos, BlockPos neighbor) {
+        return side.getAxis().isVertical() ? connected(state, level, pos) : state;
     }
 
     @Override

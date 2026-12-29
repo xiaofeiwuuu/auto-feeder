@@ -11,17 +11,17 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraftforge.common.IForgeShearable;
 import net.minecraftforge.common.ToolActions;
 
 import java.util.List;
 
 /**
- * Shears sheep, mooshrooms and any modded animal that is shearable. Wears the shears down like a player would, and
- * goes on with the next pair when one breaks.
+ * Shears sheep, mooshrooms and any modded animal that is shearable, one at a time, on its stand. Wears the shears
+ * down like a player would, and goes on with the next pair when one breaks.
  */
-public class ShearerBlockEntity extends MachineBlockEntity {
+public class ShearerBlockEntity extends StandBlockEntity {
 
     /** Shears do not stack, so this is how many pairs fit. */
     public static final int IN_SLOTS = 32;
@@ -44,39 +44,46 @@ public class ShearerBlockEntity extends MachineBlockEntity {
     }
 
     @Override
-    protected void work(Level level) {
-        AABB box = new AABB(worldPosition).inflate(FeederConfig.MACHINE_RANGE.get());
-        List<Animal> animals = level.getEntitiesOfClass(Animal.class, box, a -> a instanceof IForgeShearable);
-        int woolly = 0;
-        int budget = FeederConfig.MACHINE_MAX_PER_CYCLE.get();
-        for (Animal animal : animals) {
-            IForgeShearable target = (IForgeShearable) animal;
-            int slot = firstInputSlot();
-            ItemStack shears = slot < 0 ? PROBE : input().getStackInSlot(slot);
-            if (!target.isShearable(shears, level, animal.blockPosition())) {
-                continue;
-            }
-            woolly++;
-            if (slot < 0 || budget <= 0 || !hasFreeOutputSlot()) {
-                // Nothing to cut with, enough for this round, or nowhere to put the wool: the sheep keeps it rather
-                // than the machine throwing it on the ground. Still counted, for the display.
-                continue;
-            }
-            int fortune = shears.getEnchantmentLevel(Enchantments.BLOCK_FORTUNE);
-            for (ItemStack drop : target.onSheared(null, shears, level, animal.blockPosition(), fortune)) {
-                outputOrDrop(level, drop);
-            }
-            playAt(level, animal.getX(), animal.getY(), animal.getZ(), SoundEvents.SHEEP_SHEAR, 1.0F);
-            particlesAt(level, ParticleTypes.CLOUD, animal.getX(), animal.getY() + animal.getBbHeight() * 0.6, animal.getZ(), 6, 0.25);
-            if (shears.hurt(1, level.random, null)) {
-                shears.shrink(1);
-                playAt(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, SoundEvents.ITEM_BREAK, 0.8F);
-            }
-            input().setStackInSlot(slot, shears);
-            woolly--; // this one is done
-            budget--;
+    protected boolean isKind(Animal animal) {
+        return animal instanceof IForgeShearable;
+    }
+
+    @Override
+    protected boolean wants(Animal animal) {
+        int slot = firstInputSlot();
+        return animal instanceof IForgeShearable target && target.isShearable(slot < 0 ? PROBE : input().getStackInSlot(slot), animal.level(), animal.blockPosition());
+    }
+
+    /** Nothing to cut with, or nowhere to put the wool: the sheep keeps it rather than the machine throwing it on the ground. */
+    @Override
+    protected boolean canServe() {
+        return firstInputSlot() >= 0 && hasFreeOutputSlot();
+    }
+
+    @Override
+    protected void working(ServerLevel level, Animal animal, long t) {
+        if (t % 15 == 0) {
+            playAt(level, animal.getX(), animal.getY(), animal.getZ(), SoundEvents.SHEEP_SHEAR, 0.6F);
+            particlesAt(level, ParticleTypes.CLOUD, animal.getX(), animal.getY() + animal.getBbHeight(), animal.getZ(), 3, 0.2);
         }
-        setStatus(animals.size(), woolly);
+    }
+
+    @Override
+    protected void serve(ServerLevel level, Animal animal) {
+        IForgeShearable target = (IForgeShearable) animal;
+        int slot = firstInputSlot();
+        ItemStack shears = input().getStackInSlot(slot);
+        int fortune = shears.getEnchantmentLevel(Enchantments.BLOCK_FORTUNE);
+        for (ItemStack drop : target.onSheared(null, shears, level, animal.blockPosition(), fortune)) {
+            outputOrDrop(level, drop);
+        }
+        playAt(level, animal.getX(), animal.getY(), animal.getZ(), SoundEvents.SHEEP_SHEAR, 1.0F);
+        particlesAt(level, ParticleTypes.CLOUD, animal.getX(), animal.getY() + animal.getBbHeight() * 0.6, animal.getZ(), 6, 0.25);
+        if (shears.hurt(1, level.random, null)) {
+            shears.shrink(1);
+            playAt(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, SoundEvents.ITEM_BREAK, 0.8F);
+        }
+        input().setStackInSlot(slot, shears);
     }
 
     @Override
@@ -86,6 +93,7 @@ public class ShearerBlockEntity extends MachineBlockEntity {
         } else {
             describeTool(out, "info.autofeeder.shears");
         }
+        describeStand(out, "shearing");
         out.add(Component.translatable("info.autofeeder.shearable", seen(), ready()).withStyle(ChatFormatting.GRAY));
     }
 

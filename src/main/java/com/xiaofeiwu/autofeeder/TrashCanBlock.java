@@ -89,6 +89,7 @@ public class TrashCanBlock extends BaseEntityBlock {
 
     @Override
     public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (level.getBlockEntity(pos) instanceof TrashCanBlockEntity can && can.keepLidOpen()) return;
         if (state.getValue(OPEN)) {
             level.setBlock(pos, state.setValue(OPEN, false), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.BARREL_CLOSE, SoundSource.BLOCKS, 0.5F, 1.1F);

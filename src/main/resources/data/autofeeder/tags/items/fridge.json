@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:egg",
+    "minecraft:milk_bucket",
+    "minecraft:cake"
+  ]
+}

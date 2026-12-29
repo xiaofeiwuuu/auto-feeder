@@ -124,6 +124,10 @@ public class TrashMenu extends AbstractContainerMenu {
         return stillValid(access, player, ModRegistry.TRASH_CAN.get());
     }
 
+    boolean shows(Container container) {
+        return undo == container;
+    }
+
     /** The lid stays up while the window is open. */
     @Override
     public void removed(Player player) {

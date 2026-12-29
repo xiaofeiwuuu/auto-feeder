@@ -23,7 +23,7 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | **Long Feed Trough** | 1×2 | The same with twice the storage (18 slots) |
 | **Shearing Machine** | 1×2, 2 high | Load shears: shears the sheep, mooshrooms and other shearable animals in range |
 | **Milking Machine** | 1×2, 2 high | Load empty buckets: milks the adult cows, mooshrooms and goats in range |
-| **Egg Collector** | 1×2, 2 high | Picks up the eggs chickens lay in range; needs no input |
+| **Hen House** (egg collector) | 2×2, 1 high | A lidded chest for the eggs and two open straw nests in front of it. A hen about to lay walks into the nest, sits and lays there; the egg goes straight into the box. Eggs on the ground are picked up too. Needs no input |
 | **Automatic Door** | 1×2 | Opens by itself when a player comes near and closes when they have gone; still works by hand and by redstone |
 | **Automatic Fence Gate** | 1×1 | The same, as a fence gate |
 | **Tall Sliding Glass Door** | 4 wide × 3 high | The same door, 3 blocks high (2.85 blocks of clearance under the header) |
@@ -49,6 +49,11 @@ Animal-farming automation for **Minecraft Forge 1.20.1**: a **feed trough** that
 | Roller Shutter Door | 3 iron ingots + 3 iron bars + redstone + tripwire hook + piston (`III / BBB / RTP`) |
 | Potion of Silence | glass bottle + 2 white wool + slimeball (shapeless) |
 | Trash Can | 1 iron trapdoor + 5 iron ingots (` T / N N / NNN`, T is the trapdoor) |
+| Conveyor Belt (6 at a time) | 3 dried kelp + 2 iron ingots + redstone (`KKK / IRI`) |
+| Line Hopper | 5 iron ingots + hopper (`I I / IHI /  I `) |
+| Sorter | 6 iron ingots + comparator + hopper + redstone (`ICI / IHI / IRI`) |
+| Filling Machine | 6 iron ingots + glass + bucket + hopper (`IGI / IBI / IHI`) |
+| Cold Store | 7 iron ingots + chest + ice (`III / ICI / IXI`) |
 
 ### Feed Trough
 
@@ -126,8 +131,8 @@ It uses vanilla's own "silent" flag: once set, the creature's **ambient, hurt an
 
 | Machine | How it works |
 |---|---|
-| Shearer | One animal at a time, 1 durability off the shears; **holds up to 32 pairs** and goes on with the next when one breaks; stops when the output is full instead of dropping wool on the ground; produces wool, mushrooms, ... |
-| Milker | One empty bucket per animal, produces milk buckets; **holds 8 stacks of containers (128 buckets, or 512 glass bottles)**; with Farmer's Delight it also takes **glass bottles** and fills 4 milk bottles per animal (one bucket's worth, and they stack); **output is limited only by the containers you load**; stops when the output is full |
+| Shearer | Sheep walk onto its stand, one at a time (5–10 s each, walking included); fenced-off animals are left alone; 1 durability off the shears; **holds up to 32 pairs** and goes on with the next when one breaks; stops when the output is full instead of dropping wool on the ground; produces wool, mushrooms, ... |
+| Milker | Cows walk onto its stand, one at a time, and one that was milked waits 5 minutes (`milkCooldownSeconds`) before it is called again, so output now depends on how many cows you keep. One empty bucket per animal, produces milk buckets; **holds 8 stacks of containers (128 buckets, or 512 glass bottles)**; with Farmer's Delight it also takes **glass bottles** and fills 4 milk bottles per animal (one bucket's worth, and they stack); **output is limited only by the containers you load**; stops when the output is full |
 | Egg Collector | Only takes eggs (vanilla eggs and other mods' items tagged `forge:eggs`), other dropped items are left alone |
 | Fisher | One catch every 25 s by default (10 s while somebody sits on the stool), from the vanilla fishing loot table (so biomes matter); each level of **Lure** takes 5 s off (minimum 5 s), **Luck of the Sea** improves the loot; 1 durability off the rod per catch; 1–6 XP per catch, stored in the machine |
 
@@ -146,6 +151,8 @@ Not a machine but a kit of parts to build a factory with. Hang **rail** under a 
 
 A **line console** (two blocks by two: a desk with a knife switch in front, a cabinet two blocks high with the screen behind) within 32 blocks of the motor starts and stops the line with its switch and lists what is wrong with the line and the state of every station (missing grabber or blade, an arm without a tool, a worn tool, buckets running out, no or a full container, which step a carcass is stuck at); while anything is red its lamp is lit, it gives a redstone signal and it beeps (sneak + right-click to silence). With a fluid tank or this mod's trash can straight below a bleeding arm, the blood goes into the tank or away and the empty bucket goes back into the arm.
 
+Only the top tank in a stack has an open funnel. By default an arm with a full receiver lights up red, holds the unaccepted part of its batch and retries every 10 ticks. Other arms keep working. Breaking the arm releases its held items. With no receiver, new outputs still fall to the ground.
+
 The tank has an **outlet** at its bottom: a chest below takes the fluid as bottles when it holds glass bottles, and blood as red dye when it holds none; a pipe or tank of another mod takes it as it is; a trash can throws it away. A chest straight **above a tool arm** holds spares: a broken tool is replaced with the same kind and buckets are topped up. The console's panel has buttons to start and stop the line, to silence it, and to choose which of several lines in range it watches.
 
 Add an arm holding **shears** anywhere on the line and hides no longer drop: each takes a free hook for another round, is scraped by the skinning knife and cut by the shears, and comes off as leather.
@@ -153,6 +160,12 @@ Add an arm holding **shears** anywhere on the line and hides no longer drop: eac
 The **Automatic Butcher Block** does what Butchercraft has you cut by hand on its butcher block (heads, whole chickens and rabbits, meat cut smaller): a chest above feeds it, a chest below takes the result, and the tools hung on it (up to 3) decide what it takes.
 
 With **Butchercraft** installed the steps and the yield are that mod's own: bucket (bleed), skinning knife, bone saw, gut knife, butcher knife. Without it any blade cuts a carcass up in one step for twice the ordinary drops. A redstone signal on the motor stops the line. Speed: `lineMoveTicks`, `lineDwellTicks`.
+
+**On the floor**: a **line hopper** under an arm takes what the arm cuts (4 slots) and hands it on, a stack at a time, once the falling animation is over. A **conveyor belt** (half a block high, one stack per block, half a second per block, `lineBeltTicks`) carries it; a belt bends by itself where another belt or a hopper feeds it from the side, two belts merging take turns, and at its end it puts its stack into a container in front of it or below its end, or holds it: it never spills. An empty hand takes what is on a belt, sneaking it turns the belt; redstone stops it. A **sorter** has one way in and three out: right-click the left or right half of its top with an item to make that a sample for that side (up to 4 a side); things like a sample go that way, the rest straight on, and when the outlet a thing belongs to is full it waits rather than go the wrong way. The stacks are real items handed on block by block on the server, so saving, unloading chunks and breaking a belt neither lose nor copy anything, and the console says where goods are stuck and why.
+
+A **filling machine** under a tank (or on a pipe) puts the fluid up as bottles, buckets or red dye from blood, whichever it is set to (empty hand) and nothing else: without empty containers it waits. Nothing is used until the result is known to fit. A **cold store** is 54 slots for food only, for the end of a line; belts and hoppers put in and take out, a row of lamps and a comparator show how full it is. It is storage: the game has no spoiling, and the cold store does not claim to keep anything fresh.
+
+A grabber counts the animals **of its own pen**: those behind a fence in the next pen are neither counted nor taken, and the whole pen counts, not only what stands under the grabber.
 
 ## Supported animals
 
@@ -207,7 +220,10 @@ Tab completes the names; values outside the allowed range are refused. The black
 | `pauseWhenBreedingFails` | `true` | Pause a species for 10 minutes when two feedings in a row produced no baby |
 | `collectXp` | `true` | Absorb the XP orbs breeding drops |
 | `maxStoredXp` | 2000 | XP one trough or machine can hold |
-| `lineKeep` | 2 | How many adults of each species a grabber leaves alone |
+| `lineSkipIdle` | true | Skip stops when no hook has work to do |
+| `lineOverflow` | SMART | NORMAL spills overflow; SMART holds it at the arm; STRICT also requires a receiver and stops the line until clear |
+| `lineKeep` | 2 | How many adults of each species a grabber leaves in its own pen |
+| `lineBeltTicks` | 10 | Ticks a belt takes to move its stack one block (2–200) |
 | `autoDoorRadius` | 2 | How close a player must be on the **front** of an automatic door, gate or sliding door |
 | `autoDoorCloseMargin` | 0.0 | How many blocks beyond the opening distance a player must be before the door closes; 0 closes it as soon as they are out of reach, raise it if it flutters on the edge |
 | `autoDoorBackRadius` | 1 | The same on the **back** (the side it faces, usually inside a house) |
@@ -240,7 +256,7 @@ The tag only decides what can be put *in*; whether an animal eats it is the anim
 - It only works on animals in **loaded chunks**; when you walk away and the chunks unload the machines stop (like vanilla redstone contraptions).
 - **The fisher catches no treasure** (enchanted books, saddles, lily pads, name tags, ...): treasure needs the hook to be in open water and the machine has no real hook. It catches fish and junk.
 - The fisher only *counts* water blocks and does not check for open water; a small puddle will do. Raise `fisherMinWater` if that is too lenient.
-- All models are built from **vanilla textures**; the fisher's rod is a staircase of small blocks, not a smooth pole; the eggs are white blocks. Replace the images in a resource pack to use your own.
+- Models use both vanilla and mod textures. The troughs, fisher, hen house and trash can share wood, green paint and brass textures from the `nest_*` and `farm_*` sets in `assets/autofeeder/textures/block/`. Overriding a shared texture in a resource pack changes several machines at once.
 - Axolotls (they eat buckets of tropical fish) and parrots (not breedable animals) are not supported.
 - **Block states may change between 0.x versions**: machines placed earlier may look wrong after an update and need to be broken and replaced. Take their contents out first.
 - This is an early version; feedback is welcome.

@@ -42,6 +42,14 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
     private final IFluidHandler column = new Column();
     /** What the block under the column does with what is in it: 0 nothing, 1 a pipe or tank, 2 thrown away, 3 bottled, 4 made into dye, 5 the box is full. */
     private int outlet;
+    private boolean refreshEnds = true;
+    private long fillStart = -100;
+    private float previousAmount;
+
+    float shownAmount(float partial) {
+        float t = net.minecraft.util.Mth.clamp((level.getGameTime() - fillStart + partial - 4) / 10F, 0, 1);
+        return net.minecraft.util.Mth.lerp(t * t * (3 - 2 * t), previousAmount, tank.getFluidAmount());
+    }
     private static final String[] OUTLETS = {"none", "pipe", "away", "bottle", "dye", "blocked", "box"};
     private final LazyOptional<IFluidHandler> cap = LazyOptional.of(() -> column);
 
@@ -54,6 +62,12 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
      * or another mod's tank; away, into a trash can; into a box as bottles, when the box has empty ones, or (blood) as red dye.
      */
     public void serverTick() {
+        if (refreshEnds) {
+            // Old saves had no top/bottom properties. Repair once, without replacing the tank entity.
+            refreshEnds = false;
+            BlockState connected = LineTankBlock.connected(getBlockState(), level, worldPosition);
+            if (connected != getBlockState()) level.setBlock(worldPosition, connected, Block.UPDATE_CLIENTS);
+        }
         if ((level.getGameTime() + worldPosition.asLong()) % 20 != 0 || level.getBlockEntity(worldPosition.below()) instanceof LineTankBlockEntity) {
             return;
         }
@@ -104,7 +118,7 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
     }
 
     /** A bottle of this fluid: water as a water bottle; another mod's fluid as its own bottle, when it has one by the usual name. */
-    private static net.minecraft.world.item.ItemStack bottleOf(FluidStack fluid) {
+    static net.minecraft.world.item.ItemStack bottleOf(FluidStack fluid) {
         if (fluid.getFluid().isSame(net.minecraft.world.level.material.Fluids.WATER)) {
             return net.minecraft.world.item.alchemy.PotionUtils.setPotion(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.POTION), net.minecraft.world.item.alchemy.Potions.WATER);
         }
@@ -225,7 +239,7 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
     }
 
     /** The fluid's name; some mods give their fluid type none, and then it is the name of the fluid's block or bucket. */
-    private static Component nameOf(FluidStack fluid) {
+    static Component nameOf(FluidStack fluid) {
         net.minecraft.locale.Language words = net.minecraft.locale.Language.getInstance();
         if (words.has(fluid.getTranslationKey())) {
             return fluid.getDisplayName();
@@ -271,7 +285,14 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        boolean animate = level != null && level.isClientSide;
+        float before = animate ? shownAmount(0) : 0;
+        int old = tank.getFluidAmount();
         tank.readFromNBT(tag);
+        if (animate && old != tank.getFluidAmount()) {
+            previousAmount = before;
+            fillStart = level.getGameTime();
+        }
         outlet = net.minecraft.util.Mth.clamp(tag.getInt("Outlet"), 0, 6);
     }
 

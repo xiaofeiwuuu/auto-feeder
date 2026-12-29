@@ -1,0 +1,17 @@
+{
+ "ambientocclusion": false,
+ "textures": {
+  "brass": "autofeeder:block/nest_brass",
+  "dark": "autofeeder:block/nest_dark",
+  "deck": "autofeeder:block/farm_deck",
+  "green": "autofeeder:block/farm_green",
+  "red": "autofeeder:block/farm_red",
+  "rivet": "autofeeder:block/nest_rivet",
+  "sign": "autofeeder:block/farm_sign",
+  "slats": "autofeeder:block/farm_slats",
+  "steel": "autofeeder:block/farm_steel",
+  "wood": "autofeeder:block/nest_wood",
+  "particle": "autofeeder:block/nest_wood"
+ },
+ "elements": []
+}

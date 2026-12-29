@@ -21,6 +21,11 @@
     "autofeeder:line_console",
     "autofeeder:line_tank",
     "autofeeder:line_bench",
-    "autofeeder:line_grinder"
+    "autofeeder:line_grinder",
+    "autofeeder:line_hopper",
+    "autofeeder:line_belt",
+    "autofeeder:line_sorter",
+    "autofeeder:line_bottler",
+    "autofeeder:line_fridge"
   ]
 }

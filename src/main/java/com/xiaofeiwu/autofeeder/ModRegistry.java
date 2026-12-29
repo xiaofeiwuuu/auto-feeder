@@ -98,6 +98,37 @@ public final class ModRegistry {
             () -> new BlockItem(LINE_GRINDER.get(), new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineGrinderBlockEntity>> LINE_GRINDER_BE = BLOCK_ENTITIES.register("line_grinder",
             () -> BlockEntityType.Builder.of(LineGrinderBlockEntity::new, LINE_GRINDER.get()).build(null));
+    // ---- on the floor under the line: hopper, belt, sorter ----
+    private static BlockBehaviour.Properties floorProps() {
+        return BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()
+                .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false);
+    }
+
+    public static final RegistryObject<Block> LINE_HOPPER = BLOCKS.register("line_hopper", () -> new LineHopperBlock(floorProps()));
+    public static final RegistryObject<Item> LINE_HOPPER_ITEM = ITEMS.register("line_hopper",
+            () -> new BlockItem(LINE_HOPPER.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineHopperBlockEntity>> LINE_HOPPER_BE = BLOCK_ENTITIES.register("line_hopper",
+            () -> BlockEntityType.Builder.of(LineHopperBlockEntity::new, LINE_HOPPER.get()).build(null));
+    public static final RegistryObject<Block> LINE_BELT = BLOCKS.register("line_belt", () -> new LineBeltBlock(floorProps()));
+    public static final RegistryObject<Item> LINE_BELT_ITEM = ITEMS.register("line_belt",
+            () -> new BlockItem(LINE_BELT.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineBeltBlockEntity>> LINE_BELT_BE = BLOCK_ENTITIES.register("line_belt",
+            () -> BlockEntityType.Builder.of(LineBeltBlockEntity::new, LINE_BELT.get()).build(null));
+    public static final RegistryObject<Block> LINE_SORTER = BLOCKS.register("line_sorter", () -> new LineSorterBlock(floorProps()));
+    public static final RegistryObject<Item> LINE_SORTER_ITEM = ITEMS.register("line_sorter",
+            () -> new BlockItem(LINE_SORTER.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineSorterBlockEntity>> LINE_SORTER_BE = BLOCK_ENTITIES.register("line_sorter",
+            () -> BlockEntityType.Builder.of(LineSorterBlockEntity::new, LINE_SORTER.get()).build(null));
+    public static final RegistryObject<Block> LINE_BOTTLER = BLOCKS.register("line_bottler", () -> new LineBottlerBlock(floorProps()));
+    public static final RegistryObject<Item> LINE_BOTTLER_ITEM = ITEMS.register("line_bottler",
+            () -> new BlockItem(LINE_BOTTLER.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineBottlerBlockEntity>> LINE_BOTTLER_BE = BLOCK_ENTITIES.register("line_bottler",
+            () -> BlockEntityType.Builder.of(LineBottlerBlockEntity::new, LINE_BOTTLER.get()).build(null));
+    public static final RegistryObject<Block> LINE_FRIDGE = BLOCKS.register("line_fridge", () -> new LineFridgeBlock(floorProps()));
+    public static final RegistryObject<Item> LINE_FRIDGE_ITEM = ITEMS.register("line_fridge",
+            () -> new BlockItem(LINE_FRIDGE.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineFridgeBlockEntity>> LINE_FRIDGE_BE = BLOCK_ENTITIES.register("line_fridge",
+            () -> BlockEntityType.Builder.of(LineFridgeBlockEntity::new, LINE_FRIDGE.get()).build(null));
     public static final RegistryObject<Item> LINE_HOOK = ITEMS.register("line_hook", () -> new Item(new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineMotorBlockEntity>> LINE_MOTOR_BE = BLOCK_ENTITIES.register("line_motor",
             () -> BlockEntityType.Builder.of(LineMotorBlockEntity::new, LINE_MOTOR.get()).build(null));
@@ -109,11 +140,11 @@ public final class ModRegistry {
     }
 
     public static final RegistryObject<Block> SHEARER = BLOCKS.register("shearer",
-            () -> new TallMachineBlock(machineProps(), ShearerBlockEntity::new, ModRegistry::shearerType));
+            () -> new StandBlock(machineProps(), ShearerBlockEntity::new, ModRegistry::shearerType, true));
     public static final RegistryObject<Block> MILKER = BLOCKS.register("milker",
-            () -> new TallMachineBlock(machineProps(), MilkerBlockEntity::new, ModRegistry::milkerType));
+            () -> new StandBlock(machineProps(), MilkerBlockEntity::new, ModRegistry::milkerType, false));
     public static final RegistryObject<Block> EGG_COLLECTOR = BLOCKS.register("egg_collector",
-            () -> new TallMachineBlock(machineProps(), EggCollectorBlockEntity::new, ModRegistry::eggType));
+            () -> new EggCollectorBlock(machineProps(), EggCollectorBlockEntity::new, ModRegistry::eggType));
 
     public static final RegistryObject<Block> TRASH_CAN = BLOCKS.register("trash_can",
             () -> new TrashCanBlock(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()));
@@ -124,6 +155,8 @@ public final class ModRegistry {
 
     public static final RegistryObject<MenuType<MachineMenu>> MACHINE_MENU = MENUS.register("machine",
             () -> IForgeMenuType.create(MachineMenu::new));
+    public static final RegistryObject<MenuType<FridgeMenu>> FRIDGE_MENU = MENUS.register("line_fridge",
+            () -> IForgeMenuType.create(FridgeMenu::new));
     public static final RegistryObject<MenuType<TrashMenu>> TRASH_MENU = MENUS.register("trash_can",
             () -> IForgeMenuType.create(TrashMenu::new));
 
@@ -194,6 +227,9 @@ public final class ModRegistry {
     /** Items a trough accepts. A data tag, so packs and modpacks can add their own feeds. */
     public static final TagKey<Item> FEED_TAG = TagKey.create(Registries.ITEM, new ResourceLocation(AutoFeederMod.MODID, "feed"));
 
+    /** Things a cold store keeps although they cannot be eaten as they are: eggs, milk, a cake. */
+    public static final TagKey<Item> FRIDGE_TAG = TagKey.create(Registries.ITEM, new ResourceLocation(AutoFeederMod.MODID, "fridge"));
+
     private ModRegistry() {
     }
 
@@ -233,6 +269,11 @@ public final class ModRegistry {
             event.accept(LINE_TANK_ITEM);
             event.accept(LINE_BENCH_ITEM);
             event.accept(LINE_GRINDER_ITEM);
+            event.accept(LINE_HOPPER_ITEM);
+            event.accept(LINE_BELT_ITEM);
+            event.accept(LINE_SORTER_ITEM);
+            event.accept(LINE_BOTTLER_ITEM);
+            event.accept(LINE_FRIDGE_ITEM);
             event.accept(FISHER_ITEM);
             event.accept(TRASH_CAN_ITEM);
         }

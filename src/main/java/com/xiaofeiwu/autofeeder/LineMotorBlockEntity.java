@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
 import org.jetbrains.annotations.NotNull;
@@ -259,12 +260,14 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 moving = false;
                 phaseStart = now;
                 arrive();
-                tell(2);
+                if (pending || !FeederConfig.LINE_SKIP_IDLE.get() || !advance(now)) {
+                    tell(2);
+                }
             }
             return;
         }
         if (now - phaseStart < dwellTicks()) {
-            if (pending && now - phaseStart == dwellTicks() - SHOCK_TICKS) {
+            if (pending && now - phaseStart == Math.max(1, dwellTicks() - SHOCK_TICKS)) {
                 shock();
             }
             return;
@@ -276,8 +279,21 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         } else if (now % 20 != 0) {
             return; // standing still: a look at the rails once a second is enough
         }
+        advance(now);
+    }
+
+    private boolean blocked() {
+        if (FeederConfig.LINE_OVERFLOW.get() == FeederConfig.LineOverflow.STRICT) {
+            for (BlockPos cell : path) {
+                if (level.getBlockEntity(cell) instanceof LineStationBlockEntity station && station.blocked()) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean advance(long now) {
         rescan();
-        if (status == Status.OK && !hooks.isEmpty() && !stopped()) {
+        if (status == Status.OK && !hooks.isEmpty() && !stopped() && !blocked()) {
             step = Math.floorMod(step + 1, path.size());
             moving = true;
             phaseStart = now;
@@ -286,7 +302,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             }
             setChanged();
             tell(1);
+            return true;
         }
+        return false;
     }
 
     /**
@@ -408,7 +426,8 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     }
 
     private void arrive() {
-        pending = true;
+        pending = false;
+        if (stopped() || blocked()) return;
         int number = 0;
         for (BlockPos cell : path) { // an arm that has lost its tool takes the next one from the box above it
             if (level.getBlockEntity(cell) instanceof LineStationBlockEntity station) {
@@ -419,12 +438,13 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         for (Hook hook : hooks) {
             hang(hook);
         }
-        eachStation(true);
+        pending = eachStation(true) || !FeederConfig.LINE_SKIP_IDLE.get();
     }
 
-    private void eachStation(boolean begin) {
+    private boolean eachStation(boolean begin) {
+        boolean busy = false;
         if (path.isEmpty()) {
-            return;
+            return false;
         }
         for (Hook hook : hooks) {
             BlockPos cell = path.get(cellOf(hook));
@@ -435,10 +455,12 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 case GRABBER -> {
                     if (begin && hook.kind == EMPTY) {
                         grab(hook, cell, station);
+                        busy |= hook.kind == LIVE;
                     }
                 }
                 case BLADE -> {
                     if (hook.kind == LIVE) {
+                        busy = true;
                         if (begin) {
                             station.work(dwellTicks(), 0);
                         } else {
@@ -447,10 +469,17 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                     }
                 }
                 case ARM -> {
-                    if (hook.kind == CARCASS && fits(hook, station.tool())) {
+                    if ((begin || station.startedAt(phaseStart)) && !station.blocked()
+                            && hook.kind == CARCASS && fits(hook, station.tool())) {
+                        busy = true;
                         if (begin) {
                             station.work(dwellTicks(), 0);
-                            sound(cell, SoundEvents.SHEEP_SHEAR, 0.6F);
+                            ItemStack tool = station.tool();
+                            if (tool.is(net.minecraft.world.item.Items.BUCKET) || tool.is(net.minecraft.world.item.Items.GLASS_BOTTLE)) {
+                                sound(cell, SoundEvents.BUCKET_FILL, 0.35F);
+                            } else {
+                                sound(cell, SoundEvents.SHEEP_SHEAR, 0.6F);
+                            }
                         } else {
                             cut(hook, cell, station);
                         }
@@ -460,6 +489,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 }
             }
         }
+        return busy;
     }
 
     /** What was grabbed in this stop hangs from its hook by now: the shock that stuns it, sparks and the crack of it. */
@@ -492,12 +522,30 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
 
     private void grab(Hook hook, BlockPos cell, LineStationBlockEntity station) {
         AABB below = new AABB(cell).inflate(1.5, 0, 1.5).expandTowards(0, -6, 0);
-        AABB pen = new AABB(cell).inflate(8, 6, 8);
+        AABB reach = new AABB(cell).inflate(8, 6, 8);
         Vec3 from = under(cell);
         Animal best = null;
+        // The stock that counts is what shares the animal's pen: the ground it can walk to. The pens next door, and the
+        // floor above, are somebody else's. A pen that cannot be made out (ground not loaded) is left alone.
+        List<Pen> pens = new ArrayList<>();
         for (Animal animal : level.getEntitiesOfClass(Animal.class, below, a -> a.isAlive() && !a.isBaby() && !spared(a))) {
-            int ofItsKind = level.getEntitiesOfClass(Animal.class, pen, a -> a.isAlive() && !a.isBaby() && a.getType() == animal.getType() && !spared(a)).size();
-            if (ofItsKind > FeederConfig.LINE_KEEP.get() && (best == null || animal.distanceToSqr(from) < best.distanceToSqr(from))) {
+            if (best != null && animal.distanceToSqr(from) >= best.distanceToSqr(from)) {
+                continue;
+            }
+            Pen pen = null;
+            for (Pen known : pens) {
+                pen = pen == null && known.holds(animal) ? known : pen;
+            }
+            if (pen == null) {
+                pen = Pen.around(level, animal.blockPosition(), reach, animal.getBbHeight() > 1);
+                if (pen == null) {
+                    continue;
+                }
+                pens.add(pen);
+            }
+            Pen its = pen;
+            int ofItsKind = level.getEntitiesOfClass(Animal.class, reach, a -> a.isAlive() && !a.isBaby() && a.getType() == animal.getType() && !spared(a) && its.holds(a)).size();
+            if (ofItsKind > FeederConfig.LINE_KEEP.get()) {
                 best = animal;
             }
         }
@@ -556,7 +604,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         int done = 0;
         do {
             cutOnce(hook, cell, station);
-        } while (++done < 12 && hook.kind == CARCASS && !hook.carcass.isEmpty() && hook.carcass.getItem() == what && fits(hook, station.tool()));
+        } while (++done < 12 && !station.blocked() && hook.kind == CARCASS && !hook.carcass.isEmpty() && hook.carcass.getItem() == what && fits(hook, station.tool()));
     }
 
     private void cutOnce(Hook hook, BlockPos cell, LineStationBlockEntity station) {
@@ -599,14 +647,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             }
             station.setTool(tool);
         }
-        for (ItemStack back : deliver(yield, cell)) { // emptied buckets go back into the arm, as far as they fit
-            ItemStack left = station.giveBack(back);
-            if (!left.isEmpty()) {
-                Containers.dropItemStack(level, cell.getX() + 0.5, cell.getY() - 1, cell.getZ() + 0.5, left);
-            }
-        }
-        Vec3 at = under(cell).add(0, -1.2, 0);
-        server.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 8, 0.25, 0.4, 0.25, 0.1);
+        deliver(station, yield);
     }
 
     /** What is straight below a station to take what comes off: the first block entity within 8 that holds items or fluid. */
@@ -622,29 +663,44 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         return null;
     }
 
-    /**
-     * Into the receiver below the station; what does not fit, or all of it when there is none, falls. A bucket of
-     * something (the blood of the bleeding step) is poured out when it can be: into a tank below, or away when a
-     * trash can stands there. The emptied buckets are returned, to go back into the arm.
-     */
-    private List<ItemStack> deliver(List<ItemStack> stacks, BlockPos cell) {
+    /** Commit only the accepted portion. A retry uses the remainder, never another loot roll or tool use. */
+    static void deliver(LineStationBlockEntity station, List<ItemStack> stacks) {
+        Level level = station.getLevel();
+        BlockPos cell = station.getBlockPos();
         BlockEntity below = receiver(level, cell);
         IItemHandler into = below == null ? null : below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
-        net.minecraftforge.fluids.capability.IFluidHandler tank = below == null ? null : below.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElse(null);
+        var tank = below == null ? null : below.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElse(null);
         BlockPos dropAt = below == null ? cell.below(3) : below.getBlockPos().above();
-        List<ItemStack> emptied = new ArrayList<>();
+        var mode = FeederConfig.LINE_OVERFLOW.get();
+        boolean hold = mode == FeederConfig.LineOverflow.STRICT
+                || mode == FeederConfig.LineOverflow.SMART && (below != null || station.blocked());
+        boolean progress = false;
+        List<ItemStack> remaining = new ArrayList<>();
         for (ItemStack stack : stacks) {
-            ItemStack poured = pour(stack, tank, below instanceof TrashCanBlockEntity);
-            if (poured != null) {
-                emptied.add(poured);
-                continue;
+            if (stack.isEmpty()) continue;
+            if (below != null && (tank != null || below instanceof TrashCanBlockEntity)) {
+                ItemStack back = pour(stack, tank, station, below);
+                if (back != null) {
+                    progress = true;
+                    ItemStack left = station.giveBack(back);
+                    if (!left.isEmpty()) {
+                        Containers.dropItemStack(level, cell.getX() + 0.5, cell.getY() - 1, cell.getZ() + 0.5, left);
+                    }
+                    continue;
+                }
             }
+            int count = stack.getCount();
             ItemStack left = into == null ? stack : ItemHandlerHelper.insertItemStacked(into, stack, false);
+            if (left.getCount() < count) {
+                station.received(below, stack, FluidStack.EMPTY);
+                progress = true;
+            }
             if (!left.isEmpty()) {
-                Containers.dropItemStack(level, dropAt.getX() + 0.5, dropAt.getY() + 0.2, dropAt.getZ() + 0.5, left);
+                if (hold) remaining.add(left);
+                else Containers.dropItemStack(level, dropAt.getX() + 0.5, dropAt.getY() + 0.2, dropAt.getZ() + 0.5, left);
             }
         }
-        return emptied;
+        station.hold(remaining, progress);
     }
 
     /** The fluid a mod's bottle holds, by its name: {@code x_bottle} holds the fluid {@code x}. Null when it is no such bottle. */
@@ -660,8 +716,8 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
 
     /** Pours a full bucket into the tank, or away; returns the empty bucket, or null when it stays as it is. */
     @Nullable
-    private static ItemStack pour(ItemStack stack, @Nullable net.minecraftforge.fluids.capability.IFluidHandler tank, boolean away) {
-        if (stack.getCount() != 1 || tank == null && !away) {
+    private static ItemStack pour(ItemStack stack, @Nullable net.minecraftforge.fluids.capability.IFluidHandler tank, LineStationBlockEntity station, BlockEntity below) {
+        if (stack.getCount() != 1) {
             return null;
         }
         net.minecraftforge.fluids.FluidStack fluid = net.minecraftforge.fluids.FluidUtil.getFluidContained(stack).orElse(net.minecraftforge.fluids.FluidStack.EMPTY);
@@ -689,6 +745,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             }
             tank.fill(fluid, net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
         }
+        station.received(below, ItemStack.EMPTY, fluid);
         return empty;
     }
 
@@ -718,6 +775,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         if (!moving && !pending) {
             phaseStart = level.getGameTime();
             arrive();
+            if (!pending && FeederConfig.LINE_SKIP_IDLE.get()) {
+                phaseStart -= dwellTicks(); // allow the first idle cell to leave on the next motor poll
+            }
         }
         sync();
         return null;
@@ -815,6 +875,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     public List<Row> report() {
         List<Row> out = new ArrayList<>();
         ItemStack self = new ItemStack(ModRegistry.LINE_MOTOR_ITEM.get());
+        if (level != null && !level.isClientSide) {
+            rescan(); // what the console says is how the loop is now, not how it was when the line last moved
+        }
         if (status != Status.OK) {
             out.add(new Row(2, self, statusLine()));
             return out;
@@ -829,6 +892,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         }
         boolean grabber = false, blade = false;
         List<Row> stations = new ArrayList<>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
         int number = 0;
         for (BlockPos cell : path) {
             if (!(level.getBlockState(cell).getBlock() instanceof LineBlock line) || !(level.getBlockEntity(cell) instanceof LineStationBlockEntity station)) {
@@ -846,7 +910,10 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                     ItemStack tool = station.tool();
                     BlockEntity below = receiver(level, cell);
                     boolean wear = false;
-                    if (tool.isEmpty()) {
+                    if (station.blocked()) {
+                        worry = 2;
+                        state = Component.translatable("info.autofeeder.line.blocked");
+                    } else if (tool.isEmpty()) {
                         worry = 2;
                         state = Component.translatable("report.autofeeder.arm_empty");
                     } else {
@@ -854,8 +921,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                         name = Component.translatable("report.autofeeder.arm_with", tool.getHoverName());
                         IItemHandler into = below == null ? null : below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
                         boolean room = into == null;
-                        for (int i = 0; into != null && i < into.getSlots() && !room; i++) {
-                            room = into.getStackInSlot(i).isEmpty();
+                        for (int i = 0; into != null && i < into.getSlots() && !room; i++) { // an empty slot, or a pile that is not full yet
+                            ItemStack there = into.getStackInSlot(i);
+                            room = there.isEmpty() || there.getCount() < Math.min(into.getSlotLimit(i), there.getMaxStackSize());
                         }
                         var fluids = below == null ? null : below.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElse(null);
                         if (into == null && fluids != null) { // a tank: full when it takes no more of what it holds
@@ -887,6 +955,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 }
             }
             stations.add(new Row(worry, icon, Component.translatable("report.autofeeder.station", number, name, state)));
+            if (line.kind() == LineBlock.Kind.ARM) {
+                downstream(cell, number, seen, stations);
+            }
         }
         if (!grabber) {
             out.add(new Row(2, new ItemStack(ModRegistry.LINE_GRABBER_ITEM.get()), Component.translatable("report.autofeeder.no_grabber")));
@@ -921,6 +992,34 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         stations.sort(java.util.Comparator.comparingInt((Row row) -> -row.level())); // what needs somebody first; the sort keeps the order of the line otherwise
         out.addAll(stations);
         return out;
+    }
+
+    /** No more hoppers, belts and sorters than this are followed from the arms of one line. */
+    private static final int MAX_DOWNSTREAM = 512;
+
+    /**
+     * Follows the goods from under an arm: its hopper, the belts, the sorters, as far as they are joined and loaded.
+     * Each that has stood blocked for a while gets a row saying where it is and what it waits for. A conveyor two
+     * arms feed is told of once.
+     */
+    private void downstream(BlockPos cell, int number, java.util.Set<BlockPos> seen, List<Row> rows) {
+        BlockEntity first = receiver(level, cell);
+        if (!(first instanceof Conveyor)) {
+            return;
+        }
+        java.util.ArrayDeque<BlockPos> todo = new java.util.ArrayDeque<>();
+        todo.add(first.getBlockPos());
+        while (!todo.isEmpty() && seen.size() < MAX_DOWNSTREAM) {
+            BlockPos at = todo.poll();
+            if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof Conveyor conveyor) || !seen.add(at)) {
+                continue;
+            }
+            Component trouble = conveyor.trouble();
+            if (trouble != null) {
+                rows.add(new Row(conveyor.worry(), new ItemStack(level.getBlockState(at).getBlock()), Component.translatable("report.autofeeder.downstream", number, trouble)));
+            }
+            todo.addAll(conveyor.outlets());
+        }
     }
 
     public Component title() {

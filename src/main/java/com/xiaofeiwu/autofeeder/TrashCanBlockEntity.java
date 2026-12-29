@@ -26,6 +26,25 @@ import org.jetbrains.annotations.Nullable;
  */
 public class TrashCanBlockEntity extends BlockEntity implements MenuProvider {
 
+    private long lidUntil;
+
+    void openForDelivery(int ticks) {
+        lidUntil = level.getGameTime() + ticks;
+        if (!getBlockState().getValue(TrashCanBlock.OPEN)) {
+            level.setBlock(worldPosition, getBlockState().setValue(TrashCanBlock.OPEN, true), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
+        level.scheduleTick(worldPosition, getBlockState().getBlock(), ticks);
+    }
+
+    boolean keepLidOpen() {
+        long remaining = lidUntil - level.getGameTime();
+        if (remaining > 0) {
+            level.scheduleTick(worldPosition, getBlockState().getBlock(), (int) remaining);
+            return true;
+        }
+        return level.players().stream().anyMatch(p -> p.containerMenu instanceof TrashMenu menu && menu.shows(undo));
+    }
+
     /** The one slot of "what was destroyed last"; tells the block entity when it changes so it gets saved. */
     private final SimpleContainer undo = new SimpleContainer(1) {
         @Override

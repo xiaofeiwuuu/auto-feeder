@@ -76,6 +76,11 @@ public class LineRenderer implements BlockEntityRenderer<LineMotorBlockEntity> {
                 box(pose, buffers, Blocks.POLISHED_DEEPSLATE.defaultBlockState(), side * 0.25 - 0.05, RAIL - 0.06, -0.14, side * 0.25 + 0.05, RAIL + 0.14, 0.14, light);
                 box(pose, buffers, Blocks.POLISHED_DEEPSLATE.defaultBlockState(), -0.14, RAIL - 0.06, side * 0.25 - 0.05, 0.14, RAIL + 0.14, side * 0.25 + 0.05, light);
             }
+            float sway = 3.5F * Mth.sin(2 * Mth.PI * motor.moved(partialTick));
+            pose.translate(0, RAIL, 0);
+            pose.mulPose(Axis.ZP.rotationDegrees(-heading[0].getStepX() * sway));
+            pose.mulPose(Axis.XP.rotationDegrees(heading[0].getStepZ() * sway));
+            pose.translate(0, -RAIL, 0);
             pose.pushPose(); // the chain: the game's own chain block, stretched to the length it hangs
             pose.translate(-0.5, -HANG, -0.5);
             pose.scale(1, (float) (HANG + RAIL - 0.1), 1);
@@ -86,8 +91,8 @@ public class LineRenderer implements BlockEntityRenderer<LineMotorBlockEntity> {
             if (hook.kind == LineMotorBlockEntity.LIVE) {
                 // Up it goes first; once it hangs from the hook, the shock that stuns it.
                 float t = level.getGameTime() - hook.liftStart + partialTick;
-                int lift = LineMotorBlockEntity.dwellTicks() - SHOCK;
-                float f = Mth.clamp(t / lift, 0, 1);
+                int lift = Math.max(1, LineMotorBlockEntity.dwellTicks() - SHOCK);
+                float f = Mth.clamp((t / lift - 0.25F) / 0.75F, 0, 1);
                 f = f * f * (3 - 2 * f);
                 boolean shocked = t >= lift && t < lift + SHOCK;
                 float height = hook.shown == null ? 1 : hook.shown.getBbHeight();

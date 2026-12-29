@@ -4,16 +4,21 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -22,8 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A station of the line (grabber, blade, tool arm). It does nothing by itself: the motor tells it when a hook has
- * stopped under it. Here is only what the station owns: the arm's tool, and when it last worked, for the animation.
+ * The motor drives work. Each arm owns one unfinished output batch so it can retry even while the motor is stopped.
  */
 public class LineStationBlockEntity extends BlockEntity implements InfoSource {
 
@@ -48,6 +52,89 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
     private int workTicks;
     /** The grabber: how far down its claw went for the last animal. */
     private float reach;
+    private List<ItemStack> buffer = List.of();
+    private boolean clientBlocked;
+    // A receipt is only an animation, never an inventory or a second transfer.
+    static final int FALL_TICKS = 14;
+    private long sentAt = -100;
+    private int distance;
+    private ItemStack sample = ItemStack.EMPTY;
+    private FluidStack stream = FluidStack.EMPTY;
+    private BlockPos openedChest;
+
+    public boolean blocked() {
+        return clientBlocked || !buffer.isEmpty();
+    }
+
+    void hold(List<ItemStack> remaining, boolean progress) {
+        if (!remaining.isEmpty() || !buffer.isEmpty()) {
+            boolean changed = remaining.isEmpty() != buffer.isEmpty();
+            buffer = remaining;
+            if (changed) sync();
+            else if (progress) setChanged();
+        }
+    }
+
+    void serverTick() {
+        long now = level.getGameTime();
+        if (openedChest != null && now - sentAt >= FALL_TICKS + 2) closeChest();
+        if (!buffer.isEmpty() && (now + worldPosition.asLong()) % 10 == 0) {
+            LineMotorBlockEntity.deliver(this, buffer);
+        }
+    }
+
+    private void closeChest() {
+        if (openedChest != null && level.getBlockEntity(openedChest) instanceof ChestBlockEntity chest
+                && ChestBlockEntity.getOpenCount(level, openedChest) == 0) {
+            level.blockEvent(openedChest, chest.getBlockState().getBlock(), 1, 0);
+        }
+        openedChest = null;
+    }
+
+    void releaseOutput() {
+        closeChest();
+        for (ItemStack stack : buffer) {
+            Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5, stack);
+        }
+        buffer = List.of();
+    }
+
+    void received(BlockEntity target, ItemStack item, FluidStack fluid) {
+        BlockPos at = target.getBlockPos();
+        long now = level.getGameTime();
+        if (now != sentAt) {
+            if (openedChest != null && !openedChest.equals(at)) closeChest();
+            sentAt = now;
+            distance = worldPosition.getY() - at.getY();
+            sample = ItemStack.EMPTY;
+            stream = FluidStack.EMPTY;
+            if (target instanceof ChestBlockEntity) {
+                openedChest = at;
+                level.blockEvent(at, target.getBlockState().getBlock(), 1, 1);
+            } else if (target instanceof TrashCanBlockEntity can) {
+                can.openForDelivery(FALL_TICKS + 2);
+            } else if (target instanceof LineHopperBlockEntity hopper) {
+                hopper.incoming(FALL_TICKS); // it is the hopper's already, but still in the air: not sent on before it lands
+            }
+        }
+        if (!fluid.isEmpty() && stream.isEmpty()) {
+            stream = fluid.copy();
+        } else if (!item.isEmpty() && sample.isEmpty()) {
+            sample = new ItemStack(item.getItem());
+        } else {
+            return;
+        }
+        sync();
+    }
+
+    float flight(float partialTick) {
+        return (level.getGameTime() - sentAt + partialTick) / FALL_TICKS;
+    }
+
+    int distance() { return distance; }
+    ItemStack sample() { return sample; }
+    FluidStack stream() { return stream; }
+
 
     public LineStationBlockEntity(BlockPos pos, BlockState state) {
         super(ModRegistry.LINE_STATION_BE.get(), pos, state);
@@ -153,6 +240,10 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
         sync();
     }
 
+    boolean startedAt(long tick) {
+        return workTicks > 0 && workStart == tick;
+    }
+
     /** 0 while idle, else how far through its work the station is (0..1). */
     public float working(float partialTick) {
         if (level == null || workTicks <= 0) {
@@ -177,6 +268,9 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
     public List<Component> describe() {
         List<Component> out = new ArrayList<>();
         if (kind() == LineBlock.Kind.ARM) {
+            if (blocked()) {
+                out.add(Component.translatable("info.autofeeder.line.blocked").withStyle(ChatFormatting.RED));
+            }
             ItemStack held = tool();
             if (held.isEmpty()) {
                 out.add(Component.translatable("info.autofeeder.line.arm_empty").withStyle(ChatFormatting.RED));
@@ -199,6 +293,11 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
+        if (!buffer.isEmpty()) {
+            ListTag items = new ListTag();
+            for (ItemStack stack : buffer) items.add(stack.save(new CompoundTag()));
+            tag.put("Output", items);
+        }
         tag.put("Tool", tool.serializeNBT());
         tag.putInt("Spares", spares);
         tag.putInt("Number", number);
@@ -213,6 +312,19 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        buffer = List.of();
+        if (tag.contains("Output")) {
+            buffer = new ArrayList<>();
+            for (Tag entry : tag.getList("Output", Tag.TAG_COMPOUND)) {
+                ItemStack stack = ItemStack.of((CompoundTag) entry);
+                if (!stack.isEmpty()) buffer.add(stack);
+            }
+        }
+        clientBlocked = tag.getBoolean("Blocked");
+        sentAt = tag.contains("SentAt") ? tag.getLong("SentAt") : -100;
+        distance = tag.getInt("Distance");
+        sample = tag.contains("Sample") ? ItemStack.of(tag.getCompound("Sample")) : ItemStack.EMPTY;
+        stream = tag.contains("Stream") ? FluidStack.loadFluidStackFromNBT(tag.getCompound("Stream")) : FluidStack.EMPTY;
         tool.deserializeNBT(tag.getCompound("Tool"));
         spares = tag.contains("Spares") ? tag.getInt("Spares") : -1;
         number = tag.getInt("Number");
@@ -228,7 +340,16 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
 
     @Override
     public @NotNull CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        CompoundTag tag = saveWithoutMetadata();
+        tag.remove("Output");
+        tag.putBoolean("Blocked", blocked());
+        if (level != null && level.getGameTime() - sentAt < FALL_TICKS) {
+            tag.putLong("SentAt", sentAt);
+            tag.putInt("Distance", distance);
+            if (!sample.isEmpty()) tag.put("Sample", sample.save(new CompoundTag()));
+            if (!stream.isEmpty()) tag.put("Stream", stream.writeToNBT(new CompoundTag()));
+        }
+        return tag;
     }
 
     @Override

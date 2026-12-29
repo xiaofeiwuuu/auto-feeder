@@ -15,7 +15,8 @@
           "block": "autofeeder:milker",
           "properties": {
             "part": "foot",
-            "layer": "lower"
+            "layer": "lower",
+            "side": "false"
           }
         },
         {

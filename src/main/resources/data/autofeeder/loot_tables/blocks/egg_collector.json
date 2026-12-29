@@ -15,7 +15,8 @@
           "block": "autofeeder:egg_collector",
           "properties": {
             "part": "foot",
-            "layer": "lower"
+            "layer": "lower",
+            "side": "false"
           }
         },
         {

@@ -1,7 +1,7 @@
 {
- "variants": {
-  "": {
-   "model": "autofeeder:block/line_tank"
-  }
- }
+  "multipart": [
+    { "apply": { "model": "autofeeder:block/line_tank_shell" } },
+    { "when": { "top": "true" }, "apply": { "model": "autofeeder:block/line_tank_mouth" } },
+    { "when": { "bottom": "true" }, "apply": { "model": "autofeeder:block/line_tank_base" } }
+  ]
 }

@@ -83,9 +83,10 @@ public class LineBenchRenderer implements BlockEntityRenderer<LineBenchBlockEnti
             pose.pushPose();
             pose.translate(tx, 14.55 / 16, tz); // level with the arm: over a flat cut, through the top of a head
             pose.mulPose(Axis.XP.rotationDegrees(90));
-            pose.mulPose(Axis.ZP.rotationDegrees(120)); // the handle in the clamp, the blade out over the piece to the front
+            ToolGrip grip = ToolGrip.of(using);
+            pose.mulPose(Axis.ZP.rotationDegrees(255 - grip.angle())); // the handle in the clamp, the blade out over the piece to the front
             pose.scale(0.42F, 0.42F, 0.42F);
-            pose.translate(-0.3, 0.3, 0); // a held item is drawn mirrored: its handle is at the lower right
+            pose.translate(-grip.x(), -grip.y(), 0);
             item(bench, using, pose, buffers, light);
             pose.popPose();
         }

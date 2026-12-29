@@ -179,6 +179,9 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
             be.collectXp();
         }
         int interval = FeederConfig.INTERVAL_TICKS.get();
+        if (!be.coming.isEmpty()) {
+            be.tend(now);
+        }
         if ((now + FeederRules.phase(pos.asLong(), interval)) % interval == 0) {
             be.round();
             be.silenceRound();
@@ -236,6 +239,7 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
         public static final int PAUSED = 2;      // fed twice and no baby came of it: not fed for a while
         public static final int NO_FOOD = 4;     // a pair is ready but nothing in the trough is to its taste
         public static final int BLACKLISTED = 8; // the config says never to feed it
+        public static final int NO_WAY = 16;     // a pair is ready but cannot walk to the trough
 
         public final EntityType<?> type;
         public int total;
@@ -327,7 +331,6 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
         boolean food = hasFood();
         boolean pausing = FeederConfig.PAUSE_WHEN_BREEDING_FAILS.get();
         int budget = FeederConfig.MAX_FED_PER_CYCLE.get();
-        boolean fedAny = false;
         for (Map.Entry<EntityType<?>, List<Animal>> e : ready.entrySet()) {
             Stat s = byType.get(e.getKey());
             List<Animal> group = e.getValue();
@@ -356,33 +359,25 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
                 s.flags |= Stat.NO_FOOD;
                 continue;
             }
-            int fedHere = 0;
+            // They come and eat: called here, fed when they stand at the trough. A pair, or nobody.
+            List<Animal> can = new ArrayList<>();
+            int onTheWay = 0;
             for (Animal a : group) {
-                if (budget <= 0) {
-                    break;
-                }
-                ItemStack eaten = consumeFoodFor(a, false);
-                if (!eaten.isEmpty()) {
-                    a.setInLove(null);
-                    collectUntil = now + COLLECT_WINDOW_TICKS;
-                    budget--;
-                    fedHere++;
-                    fedAny = true;
-                    eatEffect(a, eaten);
+                if (coming.containsKey(a.getUUID())) {
+                    onTheWay++;
+                } else if (can.size() < budget && hasWay(a, now)) {
+                    can.add(a);
                 }
             }
-            if (fedHere > 0) {
-                s.ready -= fedHere;
-                s.inLove += fedHere;
-                if (w == null) {
-                    w = new Watch();
-                    watches.put(e.getKey(), w);
+            if (can.size() + onTheWay < 2) {
+                if (onTheWay == 0 && budget >= 2) {
+                    s.flags |= Stat.NO_WAY;
                 }
-                if (w.fedAt < 0) {
-                    w.fedAt = now;
-                    w.totalAtFeed = s.total;
-                    w.babiesAtFeed = s.babies;
-                }
+                continue;
+            }
+            for (Animal a : can) {
+                call(a, now);
+                budget--;
             }
         }
         if (food) {
@@ -390,17 +385,123 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
                 if (budget <= 0) {
                     break;
                 }
-                ItemStack eaten = consumeFoodFor(baby, true);
-                if (!eaten.isEmpty()) {
-                    baby.ageUp(Animal.getSpeedUpSecondsWhenFeeding(-baby.getAge()), true);
+                if (!coming.containsKey(baby.getUUID()) && hasFoodFor(baby, true) && hasWay(baby, now)) {
+                    call(baby, now);
                     budget--;
-                    fedAny = true;
-                    eatEffect(baby, eaten);
                 }
             }
         }
-        playEatSound(fedAny);
         remember(new ArrayList<>(byType.values()));
+    }
+
+    // ---- they walk over and eat -----------------------------------------------------------------------
+
+    /** How long an animal is given to get here, and how long one that has no way is not asked again. */
+    private static final int WALK = 300, AVOID = 600;
+    /** Called and not here yet: who, and since when. Not saved: after a restart they are called again. */
+    private final Map<java.util.UUID, Long> coming = new HashMap<>();
+    private final Map<java.util.UUID, Long> avoid = new HashMap<>();
+
+    /** The blocks of the trough: one, or the two of a long one. */
+    private List<BlockPos> blocks() {
+        BlockState state = getBlockState();
+        if (state.getBlock() instanceof TwoPartBlock two) {
+            BlockPos here = two.entityPos(state, worldPosition);
+            return List.of(here, TwoPartBlock.otherPos(level.getBlockState(here).getBlock() == state.getBlock() ? level.getBlockState(here) : state, here));
+        }
+        return List.of(worldPosition);
+    }
+
+    /** Standing at the trough: right beside one of its blocks, on its level. */
+    private boolean isAt(Animal a) {
+        if (Math.abs(a.getY() - worldPosition.getY()) > 1.2) {
+            return false;
+        }
+        double r = 1.1 + a.getBbWidth() / 2;
+        for (BlockPos p : blocks()) {
+            double dx = p.getX() + 0.5 - a.getX(), dz = p.getZ() + 0.5 - a.getZ();
+            if (dx * dx + dz * dz <= r * r) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the animal is at the trough or can walk to it. One that cannot is not looked at again for a while. */
+    private boolean hasWay(Animal a, long now) {
+        if (isAt(a)) {
+            return true;
+        }
+        Long until = avoid.get(a.getUUID());
+        if (until != null && until > now || a.isNoAi() || a.isPassenger() || a.isLeashed()) {
+            return false;
+        }
+        avoid.remove(a.getUUID());
+        for (BlockPos p : blocks()) {
+            net.minecraft.world.level.pathfinder.Path path = a.getNavigation().createPath(p, 1);
+            if (path != null && path.canReach()) {
+                return true;
+            }
+        }
+        avoid.put(a.getUUID(), now + AVOID);
+        return false;
+    }
+
+    private void call(Animal a, long now) {
+        coming.put(a.getUUID(), now);
+        a.getNavigation().moveTo(worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5, 1.15);
+    }
+
+    private void tend(long now) {
+        if (!(level instanceof ServerLevel server)) {
+            return;
+        }
+        var it = coming.entrySet().iterator();
+        while (it.hasNext()) {
+            var e = it.next();
+            long t = now - e.getValue();
+            if (!(server.getEntity(e.getKey()) instanceof Animal a) || !a.isAlive()
+                    || !a.isBaby() && (a.getAge() != 0 || !a.canFallInLove() || a.isInLove())) {
+                it.remove(); // gone, or somebody else fed it
+            } else if (isAt(a)) {
+                it.remove();
+                eat(a, now);
+            } else if (t > WALK) {
+                it.remove();
+                avoid.put(e.getKey(), now + AVOID / 3); // held up on the way
+            } else if (t % 20 == 0) {
+                a.getNavigation().moveTo(worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5, 1.15);
+            }
+        }
+    }
+
+    private void eat(Animal a, long now) {
+        boolean baby = a.isBaby();
+        ItemStack eaten = consumeFoodFor(a, baby);
+        if (eaten.isEmpty()) {
+            return; // the others were quicker
+        }
+        a.getNavigation().stop();
+        a.getLookControl().setLookAt(worldPosition.getX() + 0.5, worldPosition.getY() + 0.6, worldPosition.getZ() + 0.5);
+        if (baby) {
+            a.ageUp(Animal.getSpeedUpSecondsWhenFeeding(-a.getAge()), true);
+        } else {
+            a.setInLove(null);
+            collectUntil = now + COLLECT_WINDOW_TICKS;
+            Watch w = watches.computeIfAbsent(a.getType(), k -> new Watch());
+            if (w.fedAt < 0) {
+                w.fedAt = now;
+                for (Stat s : stats) {
+                    if (s.type == a.getType()) {
+                        w.totalAtFeed = s.total;
+                        w.babiesAtFeed = s.babies;
+                    }
+                }
+            }
+            setChanged();
+        }
+        eatEffect(a, eaten);
+        playEatSound(true);
     }
 
     /** Looks at the feedings still waited on: a baby clears the record, no baby in time counts against the species. */
@@ -462,6 +563,16 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
+    }
+
+    private boolean hasFoodFor(Animal animal, boolean baby) {
+        for (int i = 0; i < items.getSlots(); i++) {
+            ItemStack s = items.getStackInSlot(i);
+            if (!s.isEmpty() && (baby ? animal.isFood(s) : breedingFood(animal, s))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasFoodFor(Animal animal) {
@@ -571,6 +682,8 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
                     out.add(Component.translatable("info.autofeeder.capped").withStyle(ChatFormatting.YELLOW));
                 } else if (s.is(Stat.NO_FOOD)) {
                     out.add(Component.translatable("info.autofeeder.wrong_feed").withStyle(ChatFormatting.YELLOW));
+                } else if (s.is(Stat.NO_WAY)) {
+                    out.add(Component.translatable("info.autofeeder.no_way").withStyle(ChatFormatting.YELLOW));
                 } else if (s.is(Stat.BLACKLISTED)) {
                     out.add(Component.translatable("info.autofeeder.blacklisted").withStyle(ChatFormatting.DARK_GRAY));
                 }

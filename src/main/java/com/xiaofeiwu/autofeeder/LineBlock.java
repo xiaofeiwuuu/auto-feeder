@@ -107,6 +107,9 @@ public class LineBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (kind == Kind.ARM && !level.isClientSide && type == ModRegistry.LINE_STATION_BE.get()) {
+            return (lvl, pos, st, be) -> ((LineStationBlockEntity) be).serverTick();
+        }
         if (kind != Kind.MOTOR || level.isClientSide || type != ModRegistry.LINE_MOTOR_BE.get()) {
             return null;
         }
@@ -196,6 +199,9 @@ public class LineBlock extends BaseEntityBlock {
             if (level.getBlockEntity(pos) instanceof LineMotorBlockEntity motor) {
                 motor.dropEverything();
             } else if (level.getBlockEntity(pos) instanceof LineStationBlockEntity station) {
+                if (!level.isClientSide) {
+                    station.releaseOutput();
+                }
                 net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, station.tool());
             }
         }

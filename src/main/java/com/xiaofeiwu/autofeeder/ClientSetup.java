@@ -33,6 +33,7 @@ public final class ClientSetup {
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             MenuScreens.register(ModRegistry.TRASH_MENU.get(), TrashScreen::new);
+            MenuScreens.register(ModRegistry.FRIDGE_MENU.get(), FridgeScreen::new);
             MenuScreens.register(ModRegistry.MACHINE_MENU.get(), MachineScreen::new);
         });
     }
@@ -47,6 +48,14 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModRegistry.LINE_STATION_BE.get(), LineStationRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.LINE_TANK_BE.get(), LineTankRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.LINE_BENCH_BE.get(), LineBenchRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.EGG_COLLECTOR_BE.get(), EggCollectorRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.SHEARER_BE.get(), StandRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.MILKER_BE.get(), StandRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.LINE_GRINDER_BE.get(), LineGrinderRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_BELT_BE.get(), LineBeltRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_HOPPER_BE.get(), LineHopperRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_SORTER_BE.get(), LineSorterRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_BOTTLER_BE.get(), LineBottlerRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_FRIDGE_BE.get(), LineFridgeRenderer::new);
     }
 }

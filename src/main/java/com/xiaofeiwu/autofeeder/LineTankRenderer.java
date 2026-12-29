@@ -18,7 +18,7 @@ import org.joml.Matrix4f;
 /** What is in a tank, seen through its windows: the fluid's own texture and colour, as high as the tank is full. */
 public class LineTankRenderer implements BlockEntityRenderer<LineTankBlockEntity> {
 
-    private static final float IN = 2.1F / 16, BOTTOM = 1.1F / 16, TOP = 14.9F / 16;
+    private static final float IN = 2.1F / 16, BOTTOM = 1.6F / 16, TOP = 12.7F / 16;
 
     public LineTankRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -29,12 +29,21 @@ public class LineTankRenderer implements BlockEntityRenderer<LineTankBlockEntity
         if (fluid.isEmpty()) {
             return;
         }
+        float full = Math.min(1, tank.shownAmount(partialTick) / (LineTankBlockEntity.BUCKETS * 1000F));
+        float bottom = tank.getBlockState().getValue(LineTankBlock.BOTTOM) ? BOTTOM : 0;
+        float top = tank.getBlockState().getValue(LineTankBlock.TOP) ? TOP : 1;
+        if (full > 0) {
+            drawFluid(fluid, pose, buffers, light, IN, bottom, bottom + (top - bottom) * full);
+        }
+    }
+
+    static void drawFluid(FluidStack fluid, PoseStack pose, MultiBufferSource buffers, int light, float inset, float y0, float y1) {
         IClientFluidTypeExtensions look = IClientFluidTypeExtensions.of(fluid.getFluid());
         TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(look.getStillTexture(fluid));
         int tint = look.getTintColor(fluid);
         float r = (tint >> 16 & 255) / 255F, g = (tint >> 8 & 255) / 255F, b = (tint & 255) / 255F, a = 1; // solid: a thin see-through sheet in front of the tank's pale inside looks like dishwater, whatever the fluid
-        float full = Math.min(1, fluid.getAmount() / (float) (LineTankBlockEntity.BUCKETS * 1000));
-        float y0 = BOTTOM, y1 = BOTTOM + (TOP - BOTTOM) * full, x0 = IN, x1 = 1 - IN;
+        float full = Math.min(1, y1 - y0);
+        float x0 = inset, x1 = 1 - inset;
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
         Matrix4f m = pose.last().pose();
         Matrix3f n = pose.last().normal();

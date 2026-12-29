@@ -15,18 +15,19 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 /**
- * Milks every adult cow, mooshroom and goat in range into the containers it was given: a bucket makes a bucket of
- * milk, and with Farmer's Delight installed four glass bottles make four bottles of milk (the same amount).
- * Containers are the limit, not the animals.
+ * Milks adult cows, mooshrooms and goats, one at a time, on its stand, into the containers it was given: a bucket
+ * makes a bucket of milk, and with Farmer's Delight installed four glass bottles make four bottles of milk (the same
+ * amount). An animal that was milked is not milked again for a while, by any milker.
  */
-public class MilkerBlockEntity extends MachineBlockEntity {
+public class MilkerBlockEntity extends StandBlockEntity {
 
     /** Eight stacks: 128 buckets, or 512 bottles. */
     public static final int IN_SLOTS = 8;
@@ -75,36 +76,57 @@ public class MilkerBlockEntity extends MachineBlockEntity {
         return ItemStack.EMPTY;
     }
 
+    /** On the animal: the game time it was last milked by a machine. */
+    public static final String MILKED = "autofeeder_milked";
+
     @Override
-    protected void work(Level level) {
-        AABB box = new AABB(worldPosition).inflate(FeederConfig.MACHINE_RANGE.get());
-        List<Animal> milkable = level.getEntitiesOfClass(Animal.class, box, a -> !a.isBaby() && (a instanceof Cow || a instanceof Goat));
-        setStatus(milkable.size(), milkable.size());
-        int budget = FeederConfig.MACHINE_MAX_PER_CYCLE.get();
-        for (Animal animal : milkable) {
-            if (budget <= 0) {
-                break;
-            }
-            // Any container will do: bottles the machine cannot fill (or whose milk has no room) must not keep
-            // the buckets behind them from being used.
-            int slot = -1;
-            ItemStack milk = ItemStack.EMPTY;
-            for (int i = 0; i < input().getSlots() && slot < 0; i++) {
-                ItemStack made = milkFrom(input().getStackInSlot(i));
-                if (!made.isEmpty() && canOutput(made)) {
-                    slot = i;
-                    milk = made;
-                }
-            }
-            if (slot < 0) {
-                break; // no container, or the output is full: the animals are unharmed anyway
-            }
-            input().extractItem(slot, milk.getCount(), false);
-            outputOrDrop(level, milk);
-            playAt(level, animal.getX(), animal.getY(), animal.getZ(), SoundEvents.COW_MILK, 1.0F);
-            particlesAt(level, new ItemParticleOption(ParticleTypes.ITEM, milk), animal.getX(), animal.getY() + animal.getBbHeight() * 0.5, animal.getZ(), 6, 0.2);
-            budget--;
+    protected boolean isKind(Animal animal) {
+        return !animal.isBaby() && (animal instanceof Cow || animal instanceof Goat);
+    }
+
+    @Override
+    protected boolean wants(Animal animal) {
+        if (!isKind(animal)) {
+            return false;
         }
+        CompoundTag data = animal.getPersistentData();
+        long now = animal.level().getGameTime(), milked = data.getLong(MILKED);
+        // a time in the future is a world whose clock was set back: do not make the cow wait for it
+        return !data.contains(MILKED) || milked > now || now - milked >= FeederConfig.MILK_COOLDOWN_SECONDS.get() * 20L;
+    }
+
+    /** The first container that can be filled and whose milk has room; bottles the machine cannot fill must not keep the buckets behind them from being used. */
+    private int usableSlot() {
+        for (int i = 0; i < input().getSlots(); i++) {
+            ItemStack made = milkFrom(input().getStackInSlot(i));
+            if (!made.isEmpty() && canOutput(made)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    protected boolean canServe() {
+        return usableSlot() >= 0;
+    }
+
+    @Override
+    protected void working(ServerLevel level, Animal animal, long t) {
+        if (t % 20 == 0) {
+            playAt(level, animal.getX(), animal.getY(), animal.getZ(), SoundEvents.COW_MILK, 0.6F);
+        }
+    }
+
+    @Override
+    protected void serve(ServerLevel level, Animal animal) {
+        int slot = usableSlot();
+        ItemStack milk = milkFrom(input().getStackInSlot(slot));
+        input().extractItem(slot, milk.getCount(), false);
+        outputOrDrop(level, milk);
+        animal.getPersistentData().putLong(MILKED, level.getGameTime());
+        playAt(level, animal.getX(), animal.getY(), animal.getZ(), SoundEvents.COW_MILK, 1.0F);
+        particlesAt(level, new ItemParticleOption(ParticleTypes.ITEM, milk), animal.getX(), animal.getY() + animal.getBbHeight() * 0.5, animal.getZ(), 6, 0.2);
     }
 
     @Override
@@ -120,12 +142,13 @@ public class MilkerBlockEntity extends MachineBlockEntity {
         if (bottles > 0) {
             out.add(Component.translatable("info.autofeeder.bottles", bottles));
         }
-        out.add(Component.translatable("info.autofeeder.milkable", seen()).withStyle(ChatFormatting.GRAY));
+        describeStand(out, "milking");
+        out.add(Component.translatable("info.autofeeder.milkable", seen(), ready()).withStyle(ChatFormatting.GRAY));
     }
 
     @Override
     public Component around() {
-        return Component.translatable("gui.autofeeder.around_milker", seen());
+        return Component.translatable("gui.autofeeder.around_milker", seen(), ready());
     }
 
     @Override

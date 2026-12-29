@@ -2,6 +2,12 @@
 
 ## 0.2 — 改名为懒人农场 / Renamed to Lazy Farm
 
+- 0.2.36：**堵住的传送带会停转**——带尾的货送不出去超过半秒，这一格带面停下，腾开后自己恢复（后面空着的带照常转，货一格一格排上来）。分拣机的提示改成指明是**哪个出口**送不出去、为什么（以前写"前方没有能接收的方块"，其实说的是设了样品却没放容器的那一侧）。控制台面板出报告前会重新检查环线，刚搭完线就看也是准的。 / A belt whose stack cannot go on now stands still; the sorter names the outlet that is blocked; the console rescans the loop before it reports.
+- **地面物流：接料斗、传送带、分拣机**（0.2.35，新方块）：加工臂下面放接料斗接住产物，传送带一格一堆把货带走（会自动成弯、并线让行、到头进容器、送不出去就停住不撒货），分拣机按样品把货分到左 / 右 / 前三个出口，出口满了就等、不改道。全程是服务端真实物品交接，存读档、区块卸载、断带重接、拆带都不丢不多。控制台面板会指出哪一段堵了、为什么、卡的是什么。新配置 `lineBeltTicks`（默认 10）。 / Line hopper, conveyor belt and sorter: real stacks handed on block by block; nothing lost or copied; the console says where goods are stuck.
+- **灌装机**（0.2.35，新方块）：独立的灌装设备，放在储液罐下面进液；装瓶 / 装桶 / 血制红色染料三种模式，只做设定的那种，缺空容器时等待，不再出现"缺瓶就自动变染料"的隐含行为；先确认成品放得下才消耗液体和容器。储液罐下直接放箱子的老用法保留不变。 / Filling machine: bottles, buckets or dye from blood, only what it is set to.
+- **冷藏柜**（0.2.35，新方块）：54 格食品仓，只收食物，可接在传送带末端；门上占用灯、比较器输出、送货开门动画。只做分类存储，不涉及腐败或保鲜。 / Cold store: food-only storage for the end of a line.
+- 修正：**抓取夹不再把隔壁畜栏的动物算成自己栏里的**。以前它数的是周围 16 格内所有同种成年动物，相邻的栏会互相凑数，结果把自己栏里的抓到只剩一只甚至抓光。现在只数它所在的那个畜栏（按动物实际走得到的范围算，整栏都算）。 / Fixed: a grabber counted the animals of neighbouring pens as its own.
+- 修正：控制台把"格子都占着但还能往上叠"的箱子报成已满。 / Fixed: the console called a chest full when its stacks still had room.
 - **改名**：自动喂食槽 → **懒人农场 · Lazy Farm**，jar 文件名改为 `lazy-farm-forge-1.20.1-<版本>.jar`。模组 ID 仍是 `autofeeder`，旧存档不受影响。升级时要删掉旧的 `auto-feeder-forge-*.jar`。
 - **版本号**：每次构建自动加一（0.2.1、0.2.2……），内容不同的 jar 不会再有相同的版本号。进入别人的世界时版本不一致会在聊天栏提示。
 - **JEI 说明页**：每个方块和物品都有一页用法说明。
@@ -10,6 +16,9 @@
 - 两个食物槽并排放置自动合并成长食物槽；长食物槽可以拆回两个食物槽。
 - **流水线控制台**：2×2 占地的 L 型操作台（前面桌面带闸刀开关，后面两格高的大屏机柜）。闸刀开线 / 停线；面板列出整条线的问题和每个工位的状态；有问题时屏幕和顶灯变红、输出红石信号、蜂鸣报警。
 - **储液罐**：每格 32 桶，可上下叠成高罐，玻璃窗看液面；放在放血工位下面接血。
+- **食物槽改成动物自己走过来吃**：不再隔空喂食。该繁殖的一对（和要催熟的幼崽）被叫到槽边，站到槽旁才吃、才进入繁殖状态；走不到槽边的（被栅栏隔开）不喂，并提示。 / Animals now walk to the feed trough and eat there; ones that cannot reach it are not fed.
+- **剪毛机、挤奶机改成站台模式**：都变成 2×2×2，左边站台、右边机器（龙门剪头 + 羊毛筐 / 玻璃奶罐 + 奶桶）。动物被一只只叫上站台处理，不再隔空剪毛挤奶；走不到站台的（被栅栏隔开）不处理。同一头牛挤过后 5 分钟内不再挤（`milkCooldownSeconds`）。筐里的羊毛、罐里的奶按存量显示。旧存档里已放的会在右边有空位时自动补齐。 / The shearer and the milker are now 2×2×2 with a stand: animals are called onto it one at a time; fenced-off animals are left alone; a milked cow waits 5 minutes (`milkCooldownSeconds`).
+- **集蛋机改成鸡窝**：变成 2×2 占地、一格高的木头鸡窝：后面是带盖蛋箱，前面并排两个敞口稻草窝，箱里有蛋时窝里会摆出几颗（旧存档里已放的会自动变成新样子，右边要有空位）。快下蛋的母鸡会被叫到窝里，蹲一会儿把蛋下在窝里，蛋直接进机器；准星对着它显示下一个蛋大约多久后来。地上的蛋照常收。
 - **自动绞肉机**（新方块，需屠宰工艺）：屠宰工艺的绞肉机要手摇，这台自己转。装绞肉头把碎肉绞成肉馅，装灌肠头把肉馅和肠衣灌成连串香肠，两个头都装就一步到位。
 - **屠宰工艺中文补全**：屠宰工艺自带的中文只翻了一部分（鸡、兔、山羊相关物品、绞肉机、防护装备、进度等约 200 条是英文），懒人农场附带了这些条目的中文。
 - **自动案板有了机械臂**：工具不再悬空自己剁，由一条装在后栏上的水平关节臂夹着来回拉切；闲置时收回后栏，其他工具挂在后栏上。
