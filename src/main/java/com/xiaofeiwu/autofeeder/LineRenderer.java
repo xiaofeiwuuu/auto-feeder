@@ -163,6 +163,10 @@ public class LineRenderer implements BlockEntityRenderer<LineMotorBlockEntity> {
         if (model == null || model == mc.getModelManager().getMissingModel()) {
             pose.translate(0, -0.6, 0);
             pose.scale(1.2F, 1.2F, 1.2F);
+            ResourceLocation item = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(hook.carcass.getItem());
+            if (item != null && item.getPath().endsWith("_carcass")) {
+                pose.mulPose(Axis.ZP.rotationDegrees(180)); // a chicken or a rabbit: its item stands on its feet, on a hook it hangs head down like the rest
+            }
             mc.getItemRenderer().renderStatic(hook.carcass, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers, level, 0);
         } else {
             // The model is made for Butchercraft's own hook block, with the legs tied half way up it: that is where our chain ends.

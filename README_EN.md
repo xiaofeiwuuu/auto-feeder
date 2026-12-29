@@ -146,6 +146,12 @@ Not a machine but a kit of parts to build a factory with. Hang **rail** under a 
 
 A **line console** (two blocks by two: a desk with a knife switch in front, a cabinet two blocks high with the screen behind) within 32 blocks of the motor starts and stops the line with its switch and lists what is wrong with the line and the state of every station (missing grabber or blade, an arm without a tool, a worn tool, buckets running out, no or a full container, which step a carcass is stuck at); while anything is red its lamp is lit, it gives a redstone signal and it beeps (sneak + right-click to silence). With a fluid tank or this mod's trash can straight below a bleeding arm, the blood goes into the tank or away and the empty bucket goes back into the arm.
 
+The tank has an **outlet** at its bottom: a chest below takes the fluid as bottles when it holds glass bottles, and blood as red dye when it holds none; a pipe or tank of another mod takes it as it is; a trash can throws it away. A chest straight **above a tool arm** holds spares: a broken tool is replaced with the same kind and buckets are topped up. The console's panel has buttons to start and stop the line, to silence it, and to choose which of several lines in range it watches.
+
+Add an arm holding **shears** anywhere on the line and hides no longer drop: each takes a free hook for another round, is scraped by the skinning knife and cut by the shears, and comes off as leather.
+
+The **Automatic Butcher Block** does what Butchercraft has you cut by hand on its butcher block (heads, whole chickens and rabbits, meat cut smaller): a chest above feeds it, a chest below takes the result, and the tools hung on it (up to 3) decide what it takes.
+
 With **Butchercraft** installed the steps and the yield are that mod's own: bucket (bleed), skinning knife, bone saw, gut knife, butcher knife. Without it any blade cuts a carcass up in one step for twice the ordinary drops. A redstone signal on the motor stops the line. Speed: `lineMoveTicks`, `lineDwellTicks`.
 
 ## Supported animals

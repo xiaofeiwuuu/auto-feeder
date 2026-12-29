@@ -46,5 +46,7 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModRegistry.LINE_MOTOR_BE.get(), LineRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.LINE_STATION_BE.get(), LineStationRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.LINE_TANK_BE.get(), LineTankRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_BENCH_BE.get(), LineBenchRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.LINE_GRINDER_BE.get(), LineGrinderRenderer::new);
     }
 }

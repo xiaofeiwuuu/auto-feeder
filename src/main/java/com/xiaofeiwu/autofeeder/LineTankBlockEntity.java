@@ -40,10 +40,85 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
         }
     };
     private final IFluidHandler column = new Column();
+    /** What the block under the column does with what is in it: 0 nothing, 1 a pipe or tank, 2 thrown away, 3 bottled, 4 made into dye, 5 the box is full. */
+    private int outlet;
+    private static final String[] OUTLETS = {"none", "pipe", "away", "bottle", "dye", "blocked", "box"};
     private final LazyOptional<IFluidHandler> cap = LazyOptional.of(() -> column);
 
     public LineTankBlockEntity(BlockPos pos, BlockState state) {
         super(ModRegistry.LINE_TANK_BE.get(), pos, state);
+    }
+
+    /**
+     * The bottom tank of a column lets what it holds out into the block below, a bucket a second at most: into a pipe
+     * or another mod's tank; away, into a trash can; into a box as bottles, when the box has empty ones, or (blood) as red dye.
+     */
+    public void serverTick() {
+        if ((level.getGameTime() + worldPosition.asLong()) % 20 != 0 || level.getBlockEntity(worldPosition.below()) instanceof LineTankBlockEntity) {
+            return;
+        }
+        net.minecraft.world.level.block.entity.BlockEntity below = level.getBlockEntity(worldPosition.below());
+        FluidStack inside = column.getFluidInTank(0);
+        int now = 0;
+        if (below instanceof TrashCanBlockEntity) {
+            now = 2;
+            column.drain(FluidType.BUCKET_VOLUME, IFluidHandler.FluidAction.EXECUTE);
+        } else if (below != null && below.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).isPresent()) {
+            now = 1;
+            below.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).ifPresent(to -> net.minecraftforge.fluids.FluidUtil.tryFluidTransfer(to, column, FluidType.BUCKET_VOLUME, true));
+        } else if (below != null && below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).isPresent()) {
+            net.minecraftforge.items.IItemHandler box = below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
+            net.minecraft.world.item.ItemStack bottle = inside.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : bottleOf(inside);
+            boolean blood = !inside.isEmpty() && String.valueOf(net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(inside.getFluid())).contains("blood");
+            int empties = -1;
+            for (int i = 0; i < box.getSlots() && empties < 0; i++) {
+                if (box.getStackInSlot(i).is(net.minecraft.world.item.Items.GLASS_BOTTLE)) {
+                    empties = i;
+                }
+            }
+            now = !bottle.isEmpty() && empties >= 0 ? 3 : blood ? 4 : 0;
+            if (inside.isEmpty()) {
+                now = empties >= 0 ? 3 : outlet == 4 ? 4 : 6; // nothing to do: what it would do, or did with the last of it
+            }
+            for (int n = 0; n < 4 && now >= 3 && column.getFluidInTank(0).getAmount() >= 250; n++) {
+                net.minecraft.world.item.ItemStack out = now == 3 ? bottle.copy() : new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.RED_DYE, 2);
+                if (now == 3 && (!box.getStackInSlot(empties).is(net.minecraft.world.item.Items.GLASS_BOTTLE) || box.extractItem(empties, 1, true).isEmpty())) {
+                    break; // the empties are used up: dye from the next second on, if it is blood
+                }
+                if (!net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(box, out, true).isEmpty()) {
+                    now = 5;
+                    break;
+                }
+                if (now == 3) {
+                    box.extractItem(empties, 1, false);
+                }
+                column.drain(250, IFluidHandler.FluidAction.EXECUTE);
+                net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(box, out, false);
+            }
+        }
+        if (now != outlet) {
+            outlet = now;
+            setChanged();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    /** A bottle of this fluid: water as a water bottle; another mod's fluid as its own bottle, when it has one by the usual name. */
+    private static net.minecraft.world.item.ItemStack bottleOf(FluidStack fluid) {
+        if (fluid.getFluid().isSame(net.minecraft.world.level.material.Fluids.WATER)) {
+            return net.minecraft.world.item.alchemy.PotionUtils.setPotion(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.POTION), net.minecraft.world.item.alchemy.Potions.WATER);
+        }
+        net.minecraft.resources.ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(fluid.getFluid());
+        if (id == null || id.getNamespace().equals("minecraft")) {
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        }
+        net.minecraft.world.item.Item item = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(id.getNamespace(), id.getPath() + "_bottle"));
+        return item == null || item == net.minecraft.world.item.Items.AIR ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(item);
+    }
+
+    /** What the column's outlet is doing, as the bottom tank last saw it. */
+    public int outlet() {
+        return tanks().get(0).outlet;
     }
 
     /** What is in this one block. */
@@ -149,17 +224,39 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
         }
     }
 
+    /** The fluid's name; some mods give their fluid type none, and then it is the name of the fluid's block or bucket. */
+    private static Component nameOf(FluidStack fluid) {
+        net.minecraft.locale.Language words = net.minecraft.locale.Language.getInstance();
+        if (words.has(fluid.getTranslationKey())) {
+            return fluid.getDisplayName();
+        }
+        net.minecraft.resources.ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(fluid.getFluid());
+        if (id != null) {
+            for (String key : new String[]{"fluid." + id.getNamespace() + "." + id.getPath(), "block." + id.getNamespace() + "." + id.getPath(), "block." + id.getNamespace() + "." + id.getPath() + "_block"}) {
+                if (words.has(key)) {
+                    return Component.translatable(key);
+                }
+            }
+            if (id.getPath().contains("blood")) {
+                return Component.translatable("info.autofeeder.tank.blood");
+            }
+        }
+        return fluid.getDisplayName();
+    }
+
     public Component summary() {
         FluidStack inside = column.getFluidInTank(0);
         int room = column.getTankCapacity(0) / FluidType.BUCKET_VOLUME;
         return inside.isEmpty() ? Component.translatable("info.autofeeder.tank.empty", room)
-                : Component.translatable("info.autofeeder.tank.holds", inside.getDisplayName(), String.format("%.1f", inside.getAmount() / (float) FluidType.BUCKET_VOLUME), room);
+                : Component.translatable("info.autofeeder.tank.holds", nameOf(inside), String.format("%.1f", inside.getAmount() / (float) FluidType.BUCKET_VOLUME), room);
     }
 
     @Override
     public List<Component> describe() {
         List<Component> out = new ArrayList<>();
         out.add(summary());
+        int doing = outlet();
+        out.add(Component.translatable("info.autofeeder.tank.outlet." + OUTLETS[doing]).withStyle(doing == 5 ? ChatFormatting.RED : doing == 0 ? ChatFormatting.GRAY : ChatFormatting.GREEN));
         out.add(Component.translatable("info.autofeeder.tank.hint").withStyle(ChatFormatting.DARK_GRAY));
         return out;
     }
@@ -168,12 +265,14 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
         tank.writeToNBT(tag);
+        tag.putInt("Outlet", outlet);
     }
 
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
         tank.readFromNBT(tag);
+        outlet = net.minecraft.util.Mth.clamp(tag.getInt("Outlet"), 0, 6);
     }
 
     @Override

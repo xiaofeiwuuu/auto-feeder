@@ -30,6 +30,11 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
     private boolean found;
     private boolean muted;
     private boolean halted;
+    /** The motor this console was told to watch; null: the nearest. */
+    @org.jetbrains.annotations.Nullable
+    private BlockPos bound;
+    private int lines, index;
+    private boolean mended;
     private CompoundTag sent = new CompoundTag();
 
     public LineConsoleBlockEntity(BlockPos pos, BlockState state) {
@@ -61,13 +66,59 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
         return worst;
     }
 
+    public int lines() {
+        return lines;
+    }
+
+    public int index() {
+        return index;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public BlockPos bound() {
+        return bound;
+    }
+
+    /** The line this console watches: the one it was switched to while that is there, else the nearest. */
+    @org.jetbrains.annotations.Nullable
+    private LineMotorBlockEntity motor() {
+        List<LineMotorBlockEntity> all = LineMotorBlockEntity.within(level, worldPosition, REACH);
+        lines = all.size();
+        index = 0;
+        for (int i = 0; bound != null && i < all.size(); i++) {
+            if (all.get(i).getBlockPos().equals(bound)) {
+                index = i;
+            }
+        }
+        return all.isEmpty() ? null : all.get(index);
+    }
+
+    /** On to the next line within reach; the console keeps to it from then on. */
+    public void nextLine(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.player.Player player) {
+        motor();
+        List<LineMotorBlockEntity> all = LineMotorBlockEntity.within(level, worldPosition, REACH);
+        if (all.size() < 2) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(all.isEmpty() ? "report.autofeeder.no_line" : "message.autofeeder.console.one_line", REACH), true);
+            }
+            return;
+        }
+        index = (index + 1) % all.size();
+        bound = all.get(index).getBlockPos();
+        refresh(level.getGameTime());
+        level.playSound(null, worldPosition, SoundEvents.UI_BUTTON_CLICK.get(), SoundSource.BLOCKS, 0.4F, 1.2F);
+        if (player != null) {
+            player.displayClientMessage(Component.translatable("message.autofeeder.console.line", index + 1, all.size(), bound.getX(), bound.getY(), bound.getZ()), true);
+        }
+    }
+
     public boolean halted() {
         return halted;
     }
 
     /** The knife switch: stops the line this console watches, or starts it again. */
     public void toggleLine(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.player.Player player) {
-        LineMotorBlockEntity motor = LineMotorBlockEntity.nearest(level, worldPosition, REACH);
+        LineMotorBlockEntity motor = motor();
         if (motor == null) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable("report.autofeeder.no_line", REACH), true);
@@ -93,10 +144,24 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
 
     public void serverTick() {
         long now = level.getGameTime();
+        if (!mended) { // a console from before it grew to six blocks: give it the rest of itself where there is room
+            mended = true;
+            net.minecraft.core.Direction facing = getBlockState().getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING);
+            for (int part = 1; part < 6; part++) {
+                BlockPos at = LineConsoleBlock.cell(worldPosition, facing, part);
+                if (level.getBlockState(at).canBeReplaced()) {
+                    level.setBlock(at, getBlockState().setValue(LineConsoleBlock.PART, part), Block.UPDATE_ALL);
+                }
+            }
+        }
         if ((now + worldPosition.asLong()) % 20 != 0) {
             return;
         }
-        LineMotorBlockEntity motor = LineMotorBlockEntity.nearest(level, worldPosition, REACH);
+        refresh(now);
+    }
+
+    private void refresh(long now) {
+        LineMotorBlockEntity motor = motor();
         found = motor != null;
         title = found ? motor.title() : Component.translatable("report.autofeeder.no_line", REACH);
         rows = found ? motor.report() : List.of();
@@ -153,6 +218,8 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
         tag.putBoolean("Found", found);
         tag.putBoolean("Muted", muted);
         tag.putBoolean("Halted", halted);
+        tag.putInt("Lines", lines);
+        tag.putInt("Index", index);
         ListTag list = new ListTag();
         for (LineMotorBlockEntity.Row row : rows) {
             CompoundTag entry = new CompoundTag();
@@ -168,17 +235,25 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
         tag.putBoolean("Muted", muted);
+        if (bound != null) {
+            tag.putLong("Bound", bound.asLong());
+        }
     }
 
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
         muted = tag.getBoolean("Muted");
+        if (tag.contains("Bound")) {
+            bound = BlockPos.of(tag.getLong("Bound"));
+        }
         if (tag.contains("Rows")) { // what a client is sent
             Component read = Component.Serializer.fromJson(tag.getString("Title"));
             title = read == null ? Component.empty() : read;
             found = tag.getBoolean("Found");
             halted = tag.getBoolean("Halted");
+            lines = tag.getInt("Lines");
+            index = tag.getInt("Index");
             List<LineMotorBlockEntity.Row> list = new ArrayList<>();
             ListTag saved = tag.getList("Rows", Tag.TAG_COMPOUND);
             for (int i = 0; i < saved.size(); i++) {

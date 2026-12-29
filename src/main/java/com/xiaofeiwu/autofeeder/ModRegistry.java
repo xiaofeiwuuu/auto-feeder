@@ -86,6 +86,18 @@ public final class ModRegistry {
             () -> new BlockItem(LINE_TANK.get(), new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineTankBlockEntity>> LINE_TANK_BE = BLOCK_ENTITIES.register("line_tank",
             () -> BlockEntityType.Builder.of(LineTankBlockEntity::new, LINE_TANK.get()).build(null));
+    public static final RegistryObject<Block> LINE_BENCH = BLOCKS.register("line_bench",
+            () -> new LineBenchBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> LINE_BENCH_ITEM = ITEMS.register("line_bench",
+            () -> new BlockItem(LINE_BENCH.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineBenchBlockEntity>> LINE_BENCH_BE = BLOCK_ENTITIES.register("line_bench",
+            () -> BlockEntityType.Builder.of(LineBenchBlockEntity::new, LINE_BENCH.get()).build(null));
+    public static final RegistryObject<Block> LINE_GRINDER = BLOCKS.register("line_grinder",
+            () -> new LineGrinderBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> LINE_GRINDER_ITEM = ITEMS.register("line_grinder",
+            () -> new BlockItem(LINE_GRINDER.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineGrinderBlockEntity>> LINE_GRINDER_BE = BLOCK_ENTITIES.register("line_grinder",
+            () -> BlockEntityType.Builder.of(LineGrinderBlockEntity::new, LINE_GRINDER.get()).build(null));
     public static final RegistryObject<Item> LINE_HOOK = ITEMS.register("line_hook", () -> new Item(new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineMotorBlockEntity>> LINE_MOTOR_BE = BLOCK_ENTITIES.register("line_motor",
             () -> BlockEntityType.Builder.of(LineMotorBlockEntity::new, LINE_MOTOR.get()).build(null));
@@ -219,6 +231,8 @@ public final class ModRegistry {
             event.accept(LINE_HOOK);
             event.accept(LINE_CONSOLE_ITEM);
             event.accept(LINE_TANK_ITEM);
+            event.accept(LINE_BENCH_ITEM);
+            event.accept(LINE_GRINDER_ITEM);
             event.accept(FISHER_ITEM);
             event.accept(TRASH_CAN_ITEM);
         }

@@ -674,6 +674,139 @@ public class MachineGameTests {
         });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 1800)
+    public static void hideGoesRoundTheLineAndComesOffAsLeather(GameTestHelper h) {
+        if (!BUTCHERCRAFT) {
+            h.succeed();
+            return;
+        }
+        LineMotorBlockEntity motor = line(h);
+        BlockPos[] cells = {new BlockPos(4, 5, 1), new BlockPos(5, 5, 1), new BlockPos(5, 5, 2), new BlockPos(5, 5, 3), new BlockPos(4, 5, 3), new BlockPos(3, 5, 3), new BlockPos(2, 5, 3), new BlockPos(1, 5, 3)};
+        String[] tools = {"minecraft:bucket", "minecraft:bucket", "minecraft:bucket", "butchercraft:skinning_knife", "butchercraft:bone_saw", "butchercraft:gut_knife", "butchercraft:butcher_knife", "minecraft:shears"};
+        for (int i = 0; i < cells.length; i++) {
+            h.setBlock(cells[i], ModRegistry.LINE_ARM.get());
+            Item tool = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(tools[i]));
+            ((LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(cells[i]))).setTool(new ItemStack(tool));
+        }
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, at);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        boolean[] seen = {false};
+        h.onEachTick(() -> {
+            if (!motor.hooks().isEmpty() && net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(motor.hooks().get(0).carcass.getItem()).getPath().equals("cow_hide")) {
+                seen[0] = true;
+            }
+        });
+        h.runAfterDelay(1600, () -> {
+            int leather = 0, hides = 0;
+            for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8))) {
+                leather += drop.getItem().is(Items.LEATHER) ? drop.getItem().getCount() : 0;
+                hides += net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(drop.getItem().getItem()).getPath().equals("cow_hide") ? 1 : 0;
+            }
+            check(seen[0], "the hide never hung on the hook");
+            check(hides == 0, "the hide should have stayed on the line, " + hides + " fell");
+            check(leather >= 12, "a cow's hide gives 12 leather, " + leather + " came off; waiting " + motor.waiting() + " hook " + motor.hooks().get(0).kind + " " + motor.hooks().get(0).carcass + " stage " + motor.hooks().get(0).stage + " idle " + motor.hooks().get(0).idle);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void benchCutsUpWhatItsToolsCanAndLeavesTheRest(GameTestHelper h) {
+        BlockPos at = new BlockPos(2, 2, 2);
+        h.setBlock(at.below(), Blocks.CHEST);
+        h.setBlock(at, ModRegistry.LINE_BENCH.get());
+        h.setBlock(at.above(), Blocks.CHEST);
+        LineBenchBlockEntity bench = (LineBenchBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(at));
+        net.minecraft.world.Container in = (net.minecraft.world.Container) h.getLevel().getBlockEntity(h.absolutePos(at.above()));
+        net.minecraft.world.Container out = (net.minecraft.world.Container) h.getLevel().getBlockEntity(h.absolutePos(at.below()));
+        if (!BUTCHERCRAFT) {
+            in.setItem(0, new ItemStack(Items.BEEF, 4));
+            bench.addTool(new ItemStack(Items.IRON_SWORD));
+            h.runAfterDelay(60, () -> {
+                check(in.getItem(0).getCount() == 4 && bench.state() == 4, "without Butchercraft the bench takes nothing and says why: state " + bench.state());
+                h.succeed();
+            });
+            return;
+        }
+        java.util.function.Function<String, Item> item = id -> net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(id));
+        in.setItem(0, new ItemStack(Items.BEEF, 4));                                  // wants a butcher knife: must stay
+        in.setItem(1, new ItemStack(item.apply("butchercraft:cow_head_item"), 2));    // wants a gut knife
+        ItemStack knife = new ItemStack(item.apply("butchercraft:gut_knife"));
+        check(bench.addTool(knife), "the bench refused the knife");
+        h.runAfterDelay(160, () -> {
+            check(in.getItem(0).getCount() == 4, "the beef is not for a gut knife and should still be above: " + in.getItem(0));
+            check(in.getItem(1).isEmpty(), "both heads should have been taken: " + in.getItem(1));
+            int got = 0;
+            for (int i = 0; i < out.getContainerSize(); i++) {
+                got += out.getItem(i).getCount();
+            }
+            check(got > 0, "nothing came out of two heads");
+            check(bench.tool(0).getDamageValue() == 2, "two pieces, two points of wear: " + bench.tool(0).getDamageValue());
+            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(at)).inflate(4)).isEmpty(), "something fell on the floor");
+            h.succeed();
+        });
+    }
+
+    /** Chicken and rabbit: Butchercraft cuts them up on its block, the line does the same steps on its hooks. */
+    private static void smallAnimal(GameTestHelper h, EntityType<? extends net.minecraft.world.entity.animal.Animal> type, String[] tools, String carcass, String[] wanted) {
+        LineMotorBlockEntity motor = line(h);
+        BlockPos[] cells = {new BlockPos(4, 5, 1), new BlockPos(5, 5, 1), new BlockPos(5, 5, 2)};
+        for (int i = 0; i < cells.length; i++) {
+            h.setBlock(cells[i], ModRegistry.LINE_ARM.get());
+            Item tool = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(tools[i]));
+            ((LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(cells[i]))).setTool(new ItemStack(tool, tool == Items.GLASS_BOTTLE ? 8 : 1));
+        }
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2)}) {
+            h.spawnWithNoFreeWill(type, at);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        boolean[] seen = {false};
+        h.onEachTick(() -> {
+            if (!motor.hooks().isEmpty() && net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(motor.hooks().get(0).carcass.getItem()).getPath().equals(carcass)) {
+                seen[0] = true;
+            }
+        });
+        h.runAfterDelay(330, () -> {
+            java.util.Map<String, Integer> got = new java.util.TreeMap<>();
+            for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8))) {
+                got.merge(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(drop.getItem().getItem()).toString(), drop.getItem().getCount(), Integer::sum);
+            }
+            check(seen[0], "the hook never carried " + carcass + "; got " + got);
+            for (String item : wanted) {
+                check(got.containsKey(item), "no " + item + " came off the line; got " + got);
+            }
+            int blood = 0; // the chest under the first arm took them
+            if (h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 1, 1))) instanceof net.minecraft.world.Container chest) {
+                for (int i = 0; i < chest.getContainerSize(); i++) {
+                    blood += net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(chest.getItem(i).getItem()).getPath().equals("blood_fluid_bottle") ? chest.getItem(i).getCount() : 0;
+                }
+            }
+            check(blood == 2, "two bottles of blood from one small animal in one stop, in the chest: " + blood + "; on the floor " + got);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void chickenIsBledPluckedAndGutted(GameTestHelper h) {
+        if (!BUTCHERCRAFT) {
+            h.succeed();
+            return;
+        }
+        smallAnimal(h, EntityType.CHICKEN, new String[]{"minecraft:glass_bottle", "minecraft:shears", "butchercraft:gut_knife"}, "chicken_carcass",
+                new String[]{"minecraft:feather", "minecraft:chicken", "butchercraft:chicken_head_item"});
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void rabbitIsBledSkinnedAndGutted(GameTestHelper h) {
+        if (!BUTCHERCRAFT) {
+            h.succeed();
+            return;
+        }
+        smallAnimal(h, EntityType.RABBIT, new String[]{"minecraft:glass_bottle", "butchercraft:skinning_knife", "butchercraft:gut_knife"}, "brown_rabbit_carcass",
+                new String[]{"minecraft:rabbit_hide", "minecraft:rabbit"});
+    }
+
     private static boolean says(java.util.List<LineMotorBlockEntity.Row> rows, String keyStart, int level) {
         for (LineMotorBlockEntity.Row row : rows) {
             if (row.level() == level && row.text().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text && text.getKey().startsWith(keyStart)) {
@@ -735,7 +868,7 @@ public class MachineGameTests {
         }
         check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused");
         h.runAfterDelay(200, () -> {
-            check(motor.hooks().get(0).stage == 1, "the carcass should have been bled once, stage " + motor.hooks().get(0).stage);
+            check(motor.hooks().get(0).stage == 3, "one arm whose bucket comes back bleeds the cow all three times in one stop, stage " + motor.hooks().get(0).stage);
             check(arm.tool().is(Items.BUCKET) && arm.tool().getCount() == 1, "the bucket should be back in the arm: " + arm.tool());
             check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).isEmpty(), "something fell on the floor");
             h.succeed();
@@ -777,7 +910,7 @@ public class MachineGameTests {
         }
         check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused");
         h.runAfterDelay(200, () -> {
-            check(tank.fluid().getAmount() == 1000, "a bucket of blood should be in the tank, there is " + tank.fluid().getAmount() + " of " + tank.fluid().getDisplayName().getString());
+            check(tank.fluid().getAmount() == 3000, "all three buckets of a cow's blood should be in the tank, there is " + tank.fluid().getAmount() + " of " + tank.fluid().getDisplayName().getString());
             check(arm.tool().is(Items.BUCKET) && arm.tool().getCount() == 1, "the bucket should be back in the arm: " + arm.tool());
             check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).isEmpty(), "something fell on the floor");
             h.succeed();
@@ -824,6 +957,133 @@ public class MachineGameTests {
             for (int part = 0; part < 6; part++) {
                 check(h.getLevel().getBlockState(LineConsoleBlock.cell(main, net.minecraft.core.Direction.NORTH, part)).isAir(), "cell " + part + " stayed behind when the console was broken");
             }
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void tankLetsItsFluidOutIntoTheBoxBelow(GameTestHelper h) {
+        BlockPos box = new BlockPos(1, 1, 1), tankAt = new BlockPos(1, 2, 1);
+        h.setBlock(box, Blocks.BARREL);
+        h.setBlock(tankAt, ModRegistry.LINE_TANK.get());
+        var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(box));
+        barrel.setItem(0, new ItemStack(Items.GLASS_BOTTLE, 3));
+        LineTankBlockEntity tank = (LineTankBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(tankAt));
+        var all = tank.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER).orElseThrow(() -> new IllegalStateException("no fluid handler"));
+        var go = net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        all.fill(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 2000), go);
+        h.runAfterDelay(50, () -> {
+            check(barrel.countItem(Items.POTION) == 3 && barrel.countItem(Items.GLASS_BOTTLE) == 0, "three bottles of water should be in the barrel: " + barrel.countItem(Items.POTION));
+            check(tank.fluid().getAmount() == 1250, "three bottles are 750 of the 2000: " + tank.fluid().getAmount());
+            all.drain(5000, go);
+            var blood = net.minecraftforge.registries.ForgeRegistries.FLUIDS.getValue(new net.minecraft.resources.ResourceLocation("butchercraft", "blood_fluid"));
+            if (!BUTCHERCRAFT || blood == null || blood == net.minecraft.world.level.material.Fluids.EMPTY) {
+                h.succeed();
+                return;
+            }
+            all.fill(new net.minecraftforge.fluids.FluidStack(blood, 1000), go);
+            h.runAfterDelay(50, () -> {
+                check(barrel.countItem(Items.RED_DYE) == 8 && tank.fluid().isEmpty(), "a bucket of blood with no bottles is 8 red dye: " + barrel.countItem(Items.RED_DYE) + ", left " + tank.fluid().getAmount());
+                check(tank.outlet() == 4, "the tank should say it makes dye: " + tank.outlet());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void armTakesItsNextToolFromTheBoxAbove(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        h.setBlock(new BlockPos(4, 6, 1), Blocks.BARREL);
+        var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 6, 1)));
+        LineStationBlockEntity arm = (LineStationBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(4, 5, 1)));
+        ItemStack worn = new ItemStack(Items.IRON_AXE);
+        worn.setDamageValue(worn.getMaxDamage() - 2);
+        arm.setTool(worn);
+        barrel.setItem(0, new ItemStack(Items.IRON_SWORD));
+        barrel.setItem(1, new ItemStack(Items.IRON_AXE));
+        barrel.setItem(2, new ItemStack(Items.IRON_AXE));
+        arm.restock();
+        check(arm.spares() == 2 && arm.tool().getDamageValue() > 0, "two axes wait above, and the worn one stays while it lasts: " + arm.spares());
+        h.runAfterDelay(30, () -> {
+        check(says(motor.report(), "report.autofeeder.with_spares", 0), "a worn tool with spares above is nothing to worry about: " + motor.report());
+        arm.setTool(ItemStack.EMPTY); // it broke
+        arm.restock();
+        check(arm.tool().is(Items.IRON_AXE) && arm.tool().getDamageValue() == 0 && arm.spares() == 1, "the arm should have taken a new axe, not the sword: " + arm.tool());
+        check(barrel.getItem(0).is(Items.IRON_SWORD), "the sword is not what the arm had");
+        arm.setTool(new ItemStack(Items.BUCKET, 2));
+        barrel.setItem(3, new ItemStack(Items.BUCKET, 16));
+        arm.restock();
+        check(arm.tool().getCount() == 16 && arm.spares() == 2, "the buckets should be topped up to 16: " + arm.tool() + ", spare " + arm.spares());
+        h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void consoleSwitchesBetweenTheLinesInReach(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        BlockPos other = h.absolutePos(new BlockPos(7, 3, 7)), main = h.absolutePos(new BlockPos(6, 1, 4));
+        h.setBlock(new BlockPos(7, 3, 7), ModRegistry.LINE_MOTOR.get());
+        LineConsoleBlock.place(h.getLevel(), main, net.minecraft.core.Direction.NORTH);
+        LineConsoleBlockEntity console = (LineConsoleBlockEntity) h.getLevel().getBlockEntity(main);
+        h.runAfterDelay(25, () -> {
+            check(console.lines() >= 2, "two motors are in reach, the console sees " + console.lines());
+            int first = console.index(), count = console.lines();
+            console.nextLine(null);
+            check(console.index() == (first + 1) % count && console.bound() != null, "the console should have gone on to the next line");
+            BlockPos chosen = console.bound();
+            for (int i = 1; i < count; i++) {
+                console.nextLine(null);
+            }
+            check(console.index() == first && !console.bound().equals(chosen), "and round to the first one again");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void grinderTakesScrapsAllTheWayToSausages(GameTestHelper h) {
+        BlockPos both = new BlockPos(1, 2, 2), one = new BlockPos(3, 2, 2);
+        for (BlockPos at : new BlockPos[]{both, one}) {
+            h.setBlock(at.below(), Blocks.CHEST);
+            h.setBlock(at, ModRegistry.LINE_GRINDER.get());
+            h.setBlock(at.above(), Blocks.CHEST);
+        }
+        java.util.function.Function<BlockPos, net.minecraft.world.Container> box = at -> (net.minecraft.world.Container) h.getLevel().getBlockEntity(h.absolutePos(at));
+        LineGrinderBlockEntity a = (LineGrinderBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(both));
+        LineGrinderBlockEntity b = (LineGrinderBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(one));
+        if (!BUTCHERCRAFT) {
+            box.apply(both.above()).setItem(0, new ItemStack(Items.BEEF, 4));
+            check(!a.addHead(new ItemStack(Items.IRON_BARS)), "without Butchercraft nothing is a head");
+            h.runAfterDelay(60, () -> {
+                check(box.apply(both.above()).getItem(0).getCount() == 4 && a.state() == 4, "without Butchercraft the grinder takes nothing and says why: state " + a.state());
+                h.succeed();
+            });
+            return;
+        }
+        java.util.function.Function<String, Item> item = id -> net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation("butchercraft", id));
+        check(!a.addHead(new ItemStack(Items.IRON_BARS)), "iron bars are not a head");
+        check(a.addHead(new ItemStack(item.apply("grinder_tip"))) && a.addHead(new ItemStack(item.apply("extruder_tip"))), "the grinder refused its heads");
+        check(b.addHead(new ItemStack(item.apply("grinder_tip"))), "the second grinder refused its head");
+        box.apply(both.above()).setItem(0, new ItemStack(item.apply("beef_scraps"), 8));   // 16 ground beef, 2 strings
+        box.apply(both.above()).setItem(1, new ItemStack(item.apply("casing"), 3));
+        box.apply(both.above()).setItem(2, new ItemStack(Items.BEEF, 4));                  // nothing for a grinder
+        box.apply(one.above()).setItem(0, new ItemStack(item.apply("pork_scraps"), 4));    // 8 ground pork, and it stops there
+        box.apply(one.above()).setItem(1, new ItemStack(item.apply("casing"), 3));         // no extruder: left alone
+        h.runAfterDelay(700, () -> {
+            java.util.Map<String, Integer> outA = new java.util.HashMap<>(), outB = new java.util.HashMap<>();
+            for (int i = 0; i < 27; i++) {
+                for (var pair : java.util.List.of(java.util.Map.entry(both, outA), java.util.Map.entry(one, outB))) {
+                    ItemStack stack = box.apply(pair.getKey().below()).getItem(i);
+                    if (!stack.isEmpty()) {
+                        pair.getValue().merge(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()).getPath(), stack.getCount(), Integer::sum);
+                    }
+                }
+            }
+            check(outA.getOrDefault("sausage_linked", 0) == 2 && outA.size() == 1, "8 scraps and casings should be 2 strings of sausage and nothing else: " + outA + " state " + a.state());
+            check(box.apply(both.above()).getItem(1).getCount() + a.casings() == 1, "2 strings take 2 of the 3 casings: " + a.casings() + " inside");
+            check(box.apply(both.above()).getItem(2).getCount() == 4, "the beef is not for a grinder");
+            check(outB.getOrDefault("ground_pork", 0) == 8 && outB.size() == 1, "4 pork scraps should be 8 ground pork: " + outB + " state " + b.state());
+            check(box.apply(one.above()).getItem(1).getCount() == 3, "a grinder with no extruder has no use for casings");
+            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(both)).inflate(4)).isEmpty(), "something fell on the floor");
             h.succeed();
         });
     }

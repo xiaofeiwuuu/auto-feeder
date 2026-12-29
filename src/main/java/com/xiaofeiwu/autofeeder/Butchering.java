@@ -45,6 +45,8 @@ import java.util.WeakHashMap;
 public final class Butchering {
 
     private static final ResourceLocation HOOK_RECIPES = new ResourceLocation("butchercraft", "meat_hook");
+    /** What Butchercraft does on its butcher block: the small animals (chicken, rabbit) are cut up there, not on a hook. */
+    private static final ResourceLocation BLOCK_RECIPES = new ResourceLocation("butchercraft", "butcher_block");
 
     /** One station's worth of work on a carcass. {@code model}: what the carcass looks like before this step. */
     public record Step(Ingredient tool, boolean wearsTool, ResourceLocation loot, @Nullable ResourceLocation model) {
@@ -64,9 +66,61 @@ public final class Butchering {
         return PLANS.computeIfAbsent(level.getRecipeManager(), m -> new HashMap<>()).computeIfAbsent(carcass.getItem(), item -> read(level, carcass));
     }
 
+    private static final Map<RecipeManager, Map<Item, List<Step>>> ON_BLOCK = new WeakHashMap<>();
+
+    /** What Butchercraft's butcher block does to this thing, step by step; empty when it does nothing to it. */
+    public static List<Step> onBlock(Level level, ItemStack thing) {
+        if (thing.isEmpty()) {
+            return List.of();
+        }
+        return ON_BLOCK.computeIfAbsent(level.getRecipeManager(), m -> new HashMap<>()).computeIfAbsent(thing.getItem(), item -> read(level, thing, BLOCK_RECIPES));
+    }
+
+    /** One thing Butchercraft's grinder does: so many of an ingredient, with a head fitted, cranked so many times. */
+    public record Grind(Ingredient ingredient, int count, Ingredient head, ItemStack result, int grinds) {
+    }
+
+    private static final ResourceLocation GRINDER_RECIPES = new ResourceLocation("butchercraft", "grinder");
+    private static final Map<RecipeManager, List<Grind>> GRINDS = new WeakHashMap<>();
+
+    public static List<Grind> grinds(Level level) {
+        return GRINDS.computeIfAbsent(level.getRecipeManager(), manager -> {
+            List<Grind> all = new ArrayList<>();
+            for (Recipe<?> recipe : manager.getRecipes()) {
+                if (!GRINDER_RECIPES.equals(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()))) {
+                    continue;
+                }
+                try {
+                    all.add(new Grind((Ingredient) field(recipe, "ingredient"), Math.max(1, (int) field(recipe, "count")), (Ingredient) field(recipe, "attachment"),
+                            ((ItemStack) field(recipe, "result")).copy(), (int) field(recipe, "grinds")));
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    if (!complained) {
+                        complained = true;
+                        org.slf4j.LoggerFactory.getLogger("autofeeder").warn("Cannot read Butchercraft's grinder recipes; the automatic grinder will do nothing", e);
+                    }
+                }
+            }
+            return List.copyOf(all);
+        });
+    }
+
     private static List<Step> read(Level level, ItemStack carcass) {
+        List<Step> steps = read(level, carcass, HOOK_RECIPES);
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(carcass.getItem());
+        // Only a carcass: the block also cuts meat smaller and smaller, which nobody asked the line to do.
+        if (steps.isEmpty() && id != null && id.getPath().endsWith("_carcass")) {
+            List<Step> onBlock = new ArrayList<>();
+            for (Step step : read(level, carcass, BLOCK_RECIPES)) {
+                onBlock.add(new Step(step.tool(), step.wearsTool(), step.loot(), null)); // its models lie on a table: the item is drawn instead
+            }
+            steps = List.copyOf(onBlock);
+        }
+        return steps;
+    }
+
+    private static List<Step> read(Level level, ItemStack carcass, ResourceLocation kind) {
         for (Recipe<?> recipe : level.getRecipeManager().getRecipes()) {
-            if (!HOOK_RECIPES.equals(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()))) {
+            if (!kind.equals(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()))) {
                 continue;
             }
             try {
@@ -102,12 +156,19 @@ public final class Butchering {
     }
 
     /** The carcass item Butchercraft gives for this animal when it is killed with a butcher knife; empty when it has none. */
-    public static ItemStack carcassOf(ServerLevel level, EntityType<?> type) {
+    private static final String[] RABBITS = {"brown", "white", "black", "splotched", "gold", "salt"};
+
+    public static ItemStack carcassOf(ServerLevel level, EntityType<?> type, @Nullable CompoundTag saved) {
         ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(type);
         if (id == null) {
             return ItemStack.EMPTY;
         }
-        LootTable table = level.getServer().getLootData().getLootTable(new ResourceLocation("butchercraft", "butcher_knife/" + id.getPath()));
+        String name = id.getPath();
+        if (type == EntityType.RABBIT) { // one table for each coat
+            int coat = saved == null ? 0 : saved.getInt("RabbitType");
+            name = "rabbit_" + RABBITS[coat >= 0 && coat < RABBITS.length ? coat : 0];
+        }
+        LootTable table = level.getServer().getLootData().getLootTable(new ResourceLocation("butchercraft", "butcher_knife/" + name));
         if (table == LootTable.EMPTY) {
             return ItemStack.EMPTY;
         }

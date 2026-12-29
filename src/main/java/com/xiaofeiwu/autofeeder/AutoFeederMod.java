@@ -13,5 +13,6 @@ public class AutoFeederMod {
         ModRegistry.register(context.getModEventBus());
         context.registerConfig(ModConfig.Type.SERVER, FeederConfig.SPEC);
         VersionCheck.register();
+        LineNet.register();
     }
 }

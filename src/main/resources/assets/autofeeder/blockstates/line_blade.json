@@ -10,7 +10,7 @@
     "north": "true"
    },
    "apply": {
-    "model": "autofeeder:block/line_link"
+    "model": "autofeeder:block/line_link_station"
    }
   },
   {
@@ -18,7 +18,7 @@
     "east": "true"
    },
    "apply": {
-    "model": "autofeeder:block/line_link",
+    "model": "autofeeder:block/line_link_station",
     "y": 90
    }
   },
@@ -27,7 +27,7 @@
     "south": "true"
    },
    "apply": {
-    "model": "autofeeder:block/line_link",
+    "model": "autofeeder:block/line_link_station",
     "y": 180
    }
   },
@@ -36,7 +36,7 @@
     "west": "true"
    },
    "apply": {
-    "model": "autofeeder:block/line_link",
+    "model": "autofeeder:block/line_link_station",
     "y": 270
    }
   }

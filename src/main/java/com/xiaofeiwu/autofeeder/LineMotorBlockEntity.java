@@ -350,8 +350,75 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         return best;
     }
 
+    /** Every line motor within reach, the nearest first. */
+    public static List<LineMotorBlockEntity> within(Level level, BlockPos from, int reach) {
+        List<LineMotorBlockEntity> out = new ArrayList<>();
+        java.util.Set<BlockPos> known = MOTORS.get(level);
+        if (known != null) {
+            for (BlockPos at : known) {
+                if (at.distSqr(from) <= (double) reach * reach && level.isLoaded(at) && level.getBlockEntity(at) instanceof LineMotorBlockEntity motor) {
+                    out.add(motor);
+                }
+            }
+        }
+        out.sort(java.util.Comparator.comparingDouble((LineMotorBlockEntity m) -> m.getBlockPos().distSqr(from)).thenComparingLong(m -> m.getBlockPos().asLong()));
+        return out;
+    }
+
+    /** Hides (anything that came off a carcass and has steps of its own) waiting for a free hook to go round on. */
+    private final List<ItemStack> waiting = new ArrayList<>();
+    private static final int MAX_WAITING = 16;
+
+    public int waiting() {
+        return waiting.size();
+    }
+
+    /** Whether the line has an arm for every step this thing needs: only then is it worth hanging up. */
+    private boolean canWork(ItemStack thing) {
+        List<Butchering.Step> steps = Butchering.steps(level, thing);
+        if (steps.isEmpty()) {
+            return false;
+        }
+        for (Butchering.Step step : steps) {
+            boolean found = false;
+            for (BlockPos cell : path) {
+                if (level.getBlockEntity(cell) instanceof LineStationBlockEntity station && station.kind() == LineBlock.Kind.ARM
+                        && (step.tool().test(station.tool()) || station.wants(step.tool()))) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The next waiting hide goes on this empty hook. */
+    private void hang(Hook hook) {
+        if (hook.kind != EMPTY || waiting.isEmpty()) {
+            return;
+        }
+        hook.clear();
+        hook.kind = CARCASS;
+        hook.carcass = waiting.remove(0);
+        hook.liftStart = 0;
+        dirty = true;
+    }
+
     private void arrive() {
         pending = true;
+        int number = 0;
+        for (BlockPos cell : path) { // an arm that has lost its tool takes the next one from the box above it
+            if (level.getBlockEntity(cell) instanceof LineStationBlockEntity station) {
+                station.setNumber(++number); // what its nameplate says: the same number the console calls it by
+                station.restock();
+            }
+        }
+        for (Hook hook : hooks) {
+            hang(hook);
+        }
         eachStation(true);
     }
 
@@ -457,7 +524,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     private void kill(Hook hook, BlockPos cell) {
         ServerLevel server = (ServerLevel) level;
         EntityType<?> type = hook.animal == null ? null : Butchering.typeOf(hook.animal).orElse(null);
-        ItemStack carcass = type == null ? ItemStack.EMPTY : Butchering.carcassOf(server, type);
+        ItemStack carcass = type == null ? ItemStack.EMPTY : Butchering.carcassOf(server, type, hook.animal);
         hook.kind = CARCASS;
         hook.idle = 0;
         dirty = true;
@@ -483,7 +550,16 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         return hook.stage < steps.size() && steps.get(hook.stage).tool().test(tool);
     }
 
+    /** One stop at an arm: the step its tool is for, and the next ones too when they want the same tool (six plucks of a chicken). */
     private void cut(Hook hook, BlockPos cell, LineStationBlockEntity station) {
+        net.minecraft.world.item.Item what = hook.carcass.getItem();
+        int done = 0;
+        do {
+            cutOnce(hook, cell, station);
+        } while (++done < 12 && hook.kind == CARCASS && !hook.carcass.isEmpty() && hook.carcass.getItem() == what && fits(hook, station.tool()));
+    }
+
+    private void cutOnce(Hook hook, BlockPos cell, LineStationBlockEntity station) {
         ServerLevel server = (ServerLevel) level;
         ItemStack tool = station.tool().copy();
         hook.idle = 0;
@@ -501,6 +577,18 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             if (++hook.stage >= steps.size()) {
                 hook.clear();
             }
+            // A hide that came off goes round the line itself, when the line has the arms for it: scraped, then cut to leather.
+            List<ItemStack> down = new ArrayList<>();
+            for (ItemStack stack : yield) {
+                while (!stack.isEmpty() && waiting.size() < MAX_WAITING && canWork(stack)) {
+                    waiting.add(stack.split(1));
+                }
+                if (!stack.isEmpty()) {
+                    down.add(stack);
+                }
+            }
+            yield = down;
+            hang(hook);
         }
         if (wears) {
             if (!tool.isDamageableItem()) {
@@ -559,6 +647,17 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         return emptied;
     }
 
+    /** The fluid a mod's bottle holds, by its name: {@code x_bottle} holds the fluid {@code x}. Null when it is no such bottle. */
+    @Nullable
+    private static net.minecraft.world.level.material.Fluid bottled(ItemStack stack) {
+        net.minecraft.resources.ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (id == null || id.getNamespace().equals("minecraft") || !id.getPath().endsWith("_bottle")) {
+            return null;
+        }
+        net.minecraft.resources.ResourceLocation fluid = new net.minecraft.resources.ResourceLocation(id.getNamespace(), id.getPath().substring(0, id.getPath().length() - 7));
+        return net.minecraftforge.registries.ForgeRegistries.FLUIDS.containsKey(fluid) ? net.minecraftforge.registries.ForgeRegistries.FLUIDS.getValue(fluid) : null;
+    }
+
     /** Pours a full bucket into the tank, or away; returns the empty bucket, or null when it stays as it is. */
     @Nullable
     private static ItemStack pour(ItemStack stack, @Nullable net.minecraftforge.fluids.capability.IFluidHandler tank, boolean away) {
@@ -573,6 +672,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 handler.drain(fluid, net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
                 empty = handler.getContainer();
             }
+        } else if (bottled(stack) != null) { // a bottle of blood, from the small animals: a quarter of a bucket
+            fluid = new net.minecraftforge.fluids.FluidStack(bottled(stack), 250);
+            empty = new ItemStack(net.minecraft.world.item.Items.GLASS_BOTTLE);
         } else if (stack.getItem() instanceof net.minecraft.world.item.BucketItem bucket && bucket.getFluid() != net.minecraft.world.level.material.Fluids.EMPTY) {
             // A mod's own bucket class does not get Forge's fluid handler; what it holds is known all the same.
             fluid = new net.minecraftforge.fluids.FluidStack(bucket.getFluid(), net.minecraftforge.fluids.FluidType.BUCKET_VOLUME);
@@ -645,6 +747,10 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5, new ItemStack(ModRegistry.LINE_HOOK.get()));
         }
         hooks.clear();
+        for (ItemStack hide : waiting) {
+            Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() - 1, worldPosition.getZ() + 0.5, hide);
+        }
+        waiting.clear();
     }
 
     private void release(Hook hook) {
@@ -739,6 +845,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 case ARM -> {
                     ItemStack tool = station.tool();
                     BlockEntity below = receiver(level, cell);
+                    boolean wear = false;
                     if (tool.isEmpty()) {
                         worry = 2;
                         state = Component.translatable("report.autofeeder.arm_empty");
@@ -763,10 +870,16 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                             state = Component.translatable("report.autofeeder.container_full");
                         } else if (tool.isDamageableItem() && tool.getMaxDamage() - tool.getDamageValue() <= Math.max(3, tool.getMaxDamage() / 10)) {
                             worry = 1;
+                            wear = true;
                             state = Component.translatable("report.autofeeder.tool_worn", tool.getMaxDamage() - tool.getDamageValue());
                         } else if (!tool.isDamageableItem() && tool.getCount() <= 2) {
                             worry = 1;
+                            wear = true;
                             state = Component.translatable("report.autofeeder.tool_few", tool.getCount());
+                        }
+                        if (station.spares() > 0) { // the box above the arm has the next one ready
+                            worry = wear ? 0 : worry;
+                            state = Component.translatable("report.autofeeder.with_spares", state, station.spares());
                         }
                     }
                 }
@@ -780,6 +893,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         }
         if (!blade) {
             out.add(new Row(2, new ItemStack(ModRegistry.LINE_BLADE_ITEM.get()), Component.translatable("report.autofeeder.no_blade")));
+        }
+        if (!waiting.isEmpty()) {
+            out.add(new Row(0, waiting.get(0).copy(), Component.translatable("report.autofeeder.hides_waiting", waiting.size())));
         }
         // What has gone a whole loop with nothing done to it will go round for ever: say what it is waiting for.
         java.util.Set<String> said = new java.util.HashSet<>();
@@ -869,6 +985,11 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             list.add(hook.save());
         }
         tag.put("Hooks", list);
+        ListTag hides = new ListTag();
+        for (ItemStack hide : waiting) {
+            hides.add(hide.save(new CompoundTag()));
+        }
+        tag.put("Waiting", hides);
     }
 
     @Override
@@ -889,6 +1010,14 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         bounds = null;
         List<Hook> before = new ArrayList<>(hooks);
         hooks.clear();
+        waiting.clear();
+        ListTag hides = tag.getList("Waiting", Tag.TAG_COMPOUND);
+        for (int i = 0; i < hides.size(); i++) {
+            ItemStack hide = ItemStack.of(hides.getCompound(i));
+            if (!hide.isEmpty()) {
+                waiting.add(hide);
+            }
+        }
         ListTag list = tag.getList("Hooks", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             Hook hook = Hook.load(list.getCompound(i));

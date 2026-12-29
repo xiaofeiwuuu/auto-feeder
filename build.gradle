@@ -162,6 +162,10 @@ dependencies {
     if (file('libs/butchercraft-2.4.1.jar').exists()) {
         runtimeOnly fg.deobf("blank:butchercraft:2.4.1")
     }
+    // Refined Storage, to build demo worlds with a storage network in them: same way, only when its jar is there.
+    if (file('libs/refinedstorage-1.12.4.jar').exists()) {
+        runtimeOnly fg.deobf("blank:refinedstorage:1.12.4")
+    }
 
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

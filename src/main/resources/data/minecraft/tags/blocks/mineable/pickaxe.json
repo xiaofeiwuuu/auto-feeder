@@ -19,6 +19,8 @@
     "autofeeder:line_blade",
     "autofeeder:line_arm",
     "autofeeder:line_console",
-    "autofeeder:line_tank"
+    "autofeeder:line_tank",
+    "autofeeder:line_bench",
+    "autofeeder:line_grinder"
   ]
 }

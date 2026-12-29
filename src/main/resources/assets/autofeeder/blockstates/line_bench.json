@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "autofeeder:block/line_bench"
+  },
+  "facing=east": {
+   "model": "autofeeder:block/line_bench",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "autofeeder:block/line_bench",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "autofeeder:block/line_bench",
+   "y": 270
+  }
+ }
+}

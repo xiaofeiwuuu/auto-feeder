@@ -45,6 +45,12 @@ public class LineTankBlock extends BaseEntityBlock {
         return new LineTankBlockEntity(pos, state);
     }
 
+    @Nullable
+    @Override
+    public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(Level level, BlockState state, net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+        return level.isClientSide ? null : createTickerHelper(type, ModRegistry.LINE_TANK_BE.get(), (l, p, s, be) -> be.serverTick());
+    }
+
     @Override
     public boolean hasAnalogOutputSignal(BlockState state) {
         return true;

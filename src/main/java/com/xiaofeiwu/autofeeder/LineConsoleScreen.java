@@ -20,6 +20,15 @@ public class LineConsoleScreen extends Screen {
 
     private final BlockPos pos;
     private int scroll;
+    private net.minecraft.client.gui.components.Button power, sound, next;
+
+    @Override
+    protected void init() {
+        int x = (width - W) / 2, y = (height - H) / 2 + H - 22, w = (W - PAD * 2 - 8) / 3;
+        power = addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.empty(), b -> LineNet.console(pos, LineNet.POWER)).bounds(x + PAD, y, w, 16).build());
+        sound = addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.empty(), b -> LineNet.console(pos, LineNet.SOUND)).bounds(x + PAD + w + 4, y, w, 16).build());
+        next = addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.empty(), b -> LineNet.console(pos, LineNet.NEXT_LINE)).bounds(x + PAD + (w + 4) * 2, y, w, 16).build());
+    }
 
     private LineConsoleScreen(BlockPos pos) {
         super(Component.translatable("block.autofeeder.line_console"));
@@ -61,7 +70,7 @@ public class LineConsoleScreen extends Screen {
                 lines.add(new Object[]{row, wrapped.get(i), i == 0, wrapped.size()});
             }
         }
-        int top = y + HEAD + 4, bottom = y + H - 16;
+        int top = y + HEAD + 4, bottom = y + H - 28;
         int room = (bottom - top) / 10;
         scroll = Mth.clamp(scroll, 0, Math.max(0, lines.size() - room));
         if (console.rows().isEmpty()) {
@@ -89,8 +98,11 @@ public class LineConsoleScreen extends Screen {
             g.fill(x + W - 4, top, x + W - 2, bottom, 0xFF2C323D);
             g.fill(x + W - 4, at, x + W - 2, at + thumb, 0xFF7B8496);
         }
-        Component hint = Component.translatable(console.muted() ? "info.autofeeder.console.hint_muted" : "info.autofeeder.console.hint");
-        g.drawString(font, hint, x + PAD, y + H - 12, 0xFF6F7786, false);
+        power.setMessage(Component.translatable(console.halted() ? "button.autofeeder.console.start" : "button.autofeeder.console.stop"));
+        power.active = console.found();
+        sound.setMessage(Component.translatable(console.muted() ? "button.autofeeder.console.unmute" : "button.autofeeder.console.mute"));
+        next.setMessage(Component.translatable("button.autofeeder.console.next", console.lines() == 0 ? 0 : console.index() + 1, console.lines()));
+        next.active = console.lines() > 1;
         super.render(g, mouseX, mouseY, partialTick);
     }
 
