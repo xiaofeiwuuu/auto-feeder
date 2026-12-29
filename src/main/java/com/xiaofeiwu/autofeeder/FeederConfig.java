@@ -31,6 +31,7 @@ public final class FeederConfig {
     public static final ForgeConfigSpec.IntValue LINE_KEEP;
     public static final ForgeConfigSpec.IntValue LINE_MOVE_TICKS;
     public static final ForgeConfigSpec.IntValue LINE_DWELL_TICKS;
+    public static final ForgeConfigSpec.IntValue LINE_VOLUME;
     public static final ForgeConfigSpec.IntValue LINE_BELT_TICKS;
     public static final ForgeConfigSpec.IntValue MUTE_RADIUS;
     public static final ForgeConfigSpec.IntValue MUTES_PER_POTION;
@@ -88,6 +89,8 @@ public final class FeederConfig {
                 .defineInRange("lineMoveTicks", 20, 5, 200);
         LINE_DWELL_TICKS = b.comment("Ticks the hooks of a conveyor line stand still between two moves, while the stations work.")
                 .defineInRange("lineDwellTicks", 30, 10, 400);
+        LINE_VOLUME = b.comment("Mechanical sound volume in percent. Does not silence the console alarm.")
+                .defineInRange("lineVolume", 65, 0, 100);
         LINE_BELT_TICKS = b.comment("Ticks a pile of goods takes to cross one block of belt (10 = two blocks a second). A sorter takes as long.")
                 .defineInRange("lineBeltTicks", 10, 2, 200);
         MUTE_RADIUS = b.comment("Drinking a Potion of Silence silences every creature this many blocks around you.")

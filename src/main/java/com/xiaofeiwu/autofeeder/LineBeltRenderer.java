@@ -37,15 +37,72 @@ public class LineBeltRenderer implements BlockEntityRenderer<LineBeltBlockEntity
     @Override
     public void render(LineBeltBlockEntity belt, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         Direction front = belt.facing();
+        FlowMarks.drawPorts(belt, belt.facing(), pose, buffers);
+        LineBeltRenderer.handoff(belt.transfer(), belt.getLevel(), partialTick, pose, buffers, light);
         pose.pushPose();
         turn(pose, front);
-        surface(pose, buffers, belt.clock(partialTick) / LineBeltBlockEntity.travel(), 2 / 16F, 14 / 16F, light);
+        if (belt.rising()) {
+            pose.translate(0, TOP, 1);
+            pose.mulPose(Axis.XP.rotationDegrees(45));
+            pose.scale(1, 1, (float) Math.sqrt(2));
+            pose.translate(0, -TOP, -1);
+        }
+        float phase = belt.clock(partialTick) / LineBeltBlockEntity.travel();
+        // Keep one bright direction marker per three straight cells. The others use the dark rubber strip.
+        var pos = belt.getBlockPos();
+        boolean marked = belt.getBlockState().getValue(LineBeltBlock.SHAPE) != LineBeltBlock.Turn.STRAIGHT
+                || Math.floorMod(pos.getX() + pos.getZ(), 3) == 0;
+        surface(pose, buffers, phase, 2 / 16F, 14 / 16F, light, marked);
+        if (belt.rising()) {
+            pose.translate(0, TOP, 1);
+            pose.scale(1, 1, (float) (1 / Math.sqrt(2)));
+            pose.translate(0, -TOP, -1);
+        }
+        if (pos.closerToCenterThan(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition(), 10)) {
+            for (int sign : new int[]{-1, 1}) {
+                pose.pushPose();
+                pose.translate(0.5 + sign * 0.483, 0.37, belt.rising() ? 0.32 : 0.5);
+                pose.mulPose(Axis.XP.rotationDegrees(phase * 360));
+                LineRenderer.box(pose, buffers, net.minecraft.world.level.block.Blocks.POLISHED_DEEPSLATE.defaultBlockState(),
+                        -0.013, -0.088, -0.088, 0.013, 0.088, 0.088, light);
+                LineRenderer.box(pose, buffers, net.minecraft.world.level.block.Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState(),
+                        -0.022, -0.02, -0.077, 0.022, 0.02, 0.077, light);
+                pose.popPose();
+            }
+        }
         ItemStack pile = belt.item();
         if (!pile.isEmpty()) {
             float[] at = new float[4];
             along(side(belt.from(), front), -1, belt.shown(partialTick), at);
+            if (belt.jammed()) at[2] = Math.max(0.22F, at[2]);
+            if (belt.rising()) at[2] = 1 - (1 - at[2]) * (float) Math.sqrt(2);
             pile(pile, belt.getLevel(), pose, buffers, at[0], TOP + at[1], at[2], at[3], light);
         }
+        if (belt.jammed()) {
+            double z = belt.rising() ? 1 - Math.sqrt(2) : 0;
+            var color = belt.worry() == 2 ? net.minecraft.world.level.block.Blocks.RED_CONCRETE : net.minecraft.world.level.block.Blocks.YELLOW_CONCRETE;
+            LineRenderer.box(pose, buffers, color.defaultBlockState(), 0.14, TOP, z, 0.86, TOP + 0.095, z + 0.05, light);
+        }
+        pose.popPose();
+    }
+
+    /** The server has already committed this item. Only draw its short trip over the rim. */
+    static void handoff(LineTransfer flight, Level level, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (flight.icon().isEmpty()) return;
+        float t = flight.fraction(level, partial);
+        if (t < 0 || t >= 1) return;
+        pose.pushPose();
+        turn(pose, flight.way());
+        float over = flight.height() < 0 ? t : Mth.clamp((t - 0.17F) / 0.83F, 0, 1);
+        float z = -0.49F * (1 - (1 - over) * (1 - over));
+        float arc = Mth.sin(t * Mth.PI);
+        float y = flight.height() < 0 ? TOP + 0.13F * arc - 0.82F * t * t
+                : TOP + flight.height() + 0.68F * arc + 0.09F * t;
+        pose.translate(0.5, y, z);
+        pose.mulPose(Axis.XP.rotationDegrees(32 - 115 * t));
+        float size = 1 - Mth.clamp((t - 0.73F) / 0.27F, 0, 1);
+        pose.scale(size, size, size);
+        pile(flight.icon(), level, pose, buffers, 0, 0, 0, 0, light);
         pose.popPose();
     }
 
@@ -122,14 +179,14 @@ public class LineBeltRenderer implements BlockEntityRenderer<LineBeltBlockEntity
     }
 
     /** The running surface: the belt's pattern, moved on by {@code turns} of its length, between x0 and x1. */
-    static void surface(PoseStack pose, MultiBufferSource buffers, float turns, float x0, float x1, int light) {
+    static void surface(PoseStack pose, MultiBufferSource buffers, float turns, float x0, float x1, int light, boolean marked) {
         TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(SURFACE);
         float f = turns - Mth.floor(turns);
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
         Matrix4f m = pose.last().pose();
         Matrix3f n = pose.last().normal();
         float y = TOP + 0.002F;
-        float u0 = sprite.getU(x0 * 16), u1 = sprite.getU(x1 * 16);
+        float u0 = sprite.getU(marked ? x0 * 16 : 0.1F), u1 = sprite.getU(marked ? x1 * 16 : 1.85F);
         strip(out, m, n, x0, x1, y, 0, 1 - f, u0, u1, sprite.getV(f * 16), sprite.getV(16), light);
         strip(out, m, n, x0, x1, y, 1 - f, 1, u0, u1, sprite.getV(0), sprite.getV(f * 16), light);
     }

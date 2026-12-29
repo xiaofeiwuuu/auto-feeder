@@ -1,6 +1,7 @@
 {
   "ambientocclusion": false,
   "textures": {
+  "tone_farm_green":"autofeeder:block/farm_green","tone_nest_brass":"autofeeder:block/nest_brass","tone_nest_dark":"autofeeder:block/nest_dark",
     "brass": "autofeeder:block/nest_brass",
     "dark": "autofeeder:block/nest_dark",
     "deck": "autofeeder:block/farm_deck",
@@ -55,7 +56,12 @@
     {"from":[0.3,5.85,1.12],"to":[0.55,6.9,2.05],"faces":{"north":{"texture":"#rivet","uv":[0.3,9.1,0.55,10.15]},"south":{"texture":"#rivet","uv":[0.3,9.1,0.55,10.15]},"west":{"texture":"#rivet","uv":[1.12,9.1,2.05,10.15]},"up":{"texture":"#rivet","uv":[0.3,1.12,0.55,2.05]},"down":{"texture":"#rivet","uv":[0.3,1.12,0.55,2.05]}}},
     {"from":[0.3,5.85,13.95],"to":[0.55,6.9,14.88],"faces":{"north":{"texture":"#rivet","uv":[0.3,9.1,0.55,10.15]},"south":{"texture":"#rivet","uv":[0.3,9.1,0.55,10.15]},"west":{"texture":"#rivet","uv":[13.95,9.1,14.88,10.15]},"up":{"texture":"#rivet","uv":[0.3,13.95,0.55,14.88]},"down":{"texture":"#rivet","uv":[0.3,13.95,0.55,14.88]}}},
     {"from":[15.45,5.85,1.12],"to":[15.7,6.9,2.05],"faces":{"north":{"texture":"#rivet","uv":[15.45,9.1,15.7,10.15]},"south":{"texture":"#rivet","uv":[15.45,9.1,15.7,10.15]},"east":{"texture":"#rivet","uv":[1.12,9.1,2.05,10.15]},"up":{"texture":"#rivet","uv":[15.45,1.12,15.7,2.05]},"down":{"texture":"#rivet","uv":[15.45,1.12,15.7,2.05]}}},
-    {"from":[15.45,5.85,13.95],"to":[15.7,6.9,14.88],"faces":{"north":{"texture":"#rivet","uv":[15.45,9.1,15.7,10.15]},"south":{"texture":"#rivet","uv":[15.45,9.1,15.7,10.15]},"east":{"texture":"#rivet","uv":[13.95,9.1,14.88,10.15]},"up":{"texture":"#rivet","uv":[15.45,13.95,15.7,14.88]},"down":{"texture":"#rivet","uv":[15.45,13.95,15.7,14.88]}}}
+    {"from":[15.45,5.85,13.95],"to":[15.7,6.9,14.88],"faces":{"north":{"texture":"#rivet","uv":[15.45,9.1,15.7,10.15]},"south":{"texture":"#rivet","uv":[15.45,9.1,15.7,10.15]},"east":{"texture":"#rivet","uv":[13.95,9.1,14.88,10.15]},"up":{"texture":"#rivet","uv":[15.45,13.95,15.7,14.88]},"down":{"texture":"#rivet","uv":[15.45,13.95,15.7,14.88]}}},
+  {"from":[6.236,10.141,15.14],"to":[9.764,11.779,15.29],"faces":{"north":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_dark","uv":[0,0,16,16]}}},
+  {"from":[6.394,10.267,15.28],"to":[9.607,11.653,15.39],"faces":{"north":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"east":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"south":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"west":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"up":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"down":{"texture":"#tone_farm_green","uv":[0,0,16,16]}}},
+  {"from":[7.849,10.374,15.38],"to":[8.151,11.111,15.51],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}},
+  {"from":[7.257,10.973,15.38],"to":[7.855,11.351,15.51],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}},
+  {"from":[8.139,11.162,15.38],"to":[8.743,11.533,15.51],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}}
   ],
   "display": {
     "gui": {

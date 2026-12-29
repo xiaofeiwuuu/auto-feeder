@@ -33,7 +33,7 @@ import java.util.List;
  * butcher block wants for that thing, works on it for a while, and puts what comes of it into the box below. Which
  * tools hang on it decides what it takes: with only a gut knife it takes heads and leaves the meat alone.
  */
-public class LineBenchBlockEntity extends BlockEntity implements InfoSource {
+public class LineBenchBlockEntity extends LineProcessor implements InfoSource {
 
     public static final int TOOLS = 3;
     /** Ticks one thing takes. */
@@ -157,7 +157,7 @@ public class LineBenchBlockEntity extends BlockEntity implements InfoSource {
             if (level.getGameTime() - started >= WORK) {
                 finish();
             } else if ((level.getGameTime() - started) % 10 == 5) {
-                level.playSound(null, worldPosition, SoundEvents.SHEEP_SHEAR, SoundSource.BLOCKS, 0.4F, 0.8F + level.random.nextFloat() * 0.3F);
+                FactorySounds.play(level, worldPosition, SoundEvents.SHEEP_SHEAR, 0.4F, 0.8F + level.random.nextFloat() * 0.3F, 7);
             }
         } else {
             boolean any = false;
@@ -204,7 +204,7 @@ public class LineBenchBlockEntity extends BlockEntity implements InfoSource {
             if (tool.isDamageableItem()) {
                 if (tool.hurt(1, level.random, null)) {
                     tools.set(slot, ItemStack.EMPTY);
-                    level.playSound(null, worldPosition, SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8F, 1);
+                    FactorySounds.play(level, worldPosition, SoundEvents.ITEM_BREAK, 0.8F, 1, 7);
                 }
             } else if (!tool.hasCraftingRemainingItem()) {
                 tool.shrink(1); // an empty bottle comes back full, among what the step gives; a bucket of water is kept
@@ -216,32 +216,13 @@ public class LineBenchBlockEntity extends BlockEntity implements InfoSource {
         sync();
     }
 
-    /** Puts what is done into the box below; without one it falls off the front. False while something is left. */
     private boolean push() {
-        if (out.isEmpty()) {
-            return true;
-        }
-        BlockEntity below = level.getBlockEntity(worldPosition.below());
-        IItemHandler into = below == null ? null : below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
-        List<ItemStack> left = new ArrayList<>();
-        for (ItemStack stack : out) {
-            if (into == null) {
-                Block.popResourceFromFace(level, worldPosition, getBlockState().getValue(LineBenchBlock.FACING), stack);
-            } else {
-                ItemStack rest = ItemHandlerHelper.insertItemStacked(into, stack, false);
-                if (!rest.isEmpty()) {
-                    left.add(rest);
-                }
-            }
-        }
-        boolean changed = left.size() != out.size();
-        out.clear();
-        out.addAll(left);
-        if (changed) {
-            setChanged();
-        }
-        return out.isEmpty();
+        return dispatch(out);
     }
+
+    @Override boolean acceptsMaterial(ItemStack sample) { return canCut(sample); }
+    @Override int capacity(ItemStack sample) { return working.isEmpty() && out.isEmpty() ? 1 : 0; }
+    @Override void startBatch(ItemStack stack) { feed(stack); }
 
     public void dropEverything() {
         List<ItemStack> all = new ArrayList<>(tools);
@@ -318,7 +299,7 @@ public class LineBenchBlockEntity extends BlockEntity implements InfoSource {
     public @NotNull CompoundTag getUpdateTag() {
         CompoundTag tag = saveWithoutMetadata();
         tag.remove("Out"); // nothing a client draws
-        return tag;
+        return transfer().update(tag, level);
     }
 
     @Nullable

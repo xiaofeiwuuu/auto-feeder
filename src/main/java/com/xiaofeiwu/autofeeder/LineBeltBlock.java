@@ -40,7 +40,7 @@ import org.jetbrains.annotations.Nullable;
 public class LineBeltBlock extends BaseEntityBlock {
 
     public enum Turn implements StringRepresentable {
-        STRAIGHT, LEFT, RIGHT;
+        STRAIGHT, LEFT, RIGHT, RISING;
 
         @Override
         public String getSerializedName() {
@@ -51,6 +51,20 @@ public class LineBeltBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final EnumProperty<Turn> SHAPE = EnumProperty.create("shape", Turn.class);
     private static final VoxelShape BODY = Block.box(0, 0, 0, 16, 8, 16);
+
+    private static final VoxelShape[] RAMPS = new VoxelShape[4];
+    static {
+        for (Direction front : Direction.Plane.HORIZONTAL) {
+            VoxelShape shape = BODY;
+            for (int i = 0; i < 4; i++) {
+                int x = front.getStepX(), z = front.getStepZ();
+                shape = net.minecraft.world.phys.shapes.Shapes.or(shape, Block.box(
+                        x > 0 ? i * 4 : 0, 8, z > 0 ? i * 4 : 0,
+                        x < 0 ? 16 - i * 4 : 16, 10 + 4 * i, z < 0 ? 16 - i * 4 : 16));
+            }
+            RAMPS[front.get2DDataValue()] = shape.optimize();
+        }
+    }
 
     public LineBeltBlock(Properties properties) {
         super(properties);
@@ -66,6 +80,7 @@ public class LineBeltBlock extends BaseEntityBlock {
     static boolean feeds(BlockGetter level, BlockPos pos, Direction side) {
         BlockState there = level.getBlockState(pos.relative(side));
         Direction to = side.getOpposite();
+        if (there.getBlock() instanceof LineBeltBlock && there.getValue(SHAPE) == Turn.RISING) return false;
         if (there.getBlock() instanceof LineBeltBlock || there.getBlock() instanceof LineHopperBlock || there.getBlock() instanceof LineBottlerBlock) {
             return there.getValue(FACING) == to;
         }
@@ -77,6 +92,7 @@ public class LineBeltBlock extends BaseEntityBlock {
     }
 
     private static BlockState shaped(BlockState state, BlockGetter level, BlockPos pos) {
+        if (state.getValue(SHAPE) == Turn.RISING) return state;
         Direction front = state.getValue(FACING);
         boolean left = feeds(level, pos, front.getCounterClockWise()), right = feeds(level, pos, front.getClockWise());
         Turn turn = feeds(level, pos, front.getOpposite()) || left == right ? Turn.STRAIGHT : left ? Turn.LEFT : Turn.RIGHT;
@@ -102,12 +118,12 @@ public class LineBeltBlock extends BaseEntityBlock {
     public BlockState mirror(BlockState state, Mirror mirror) {
         Turn turn = state.getValue(SHAPE);
         return state.rotate(mirror.getRotation(state.getValue(FACING)))
-                .setValue(SHAPE, mirror == Mirror.NONE || turn == Turn.STRAIGHT ? turn : turn == Turn.LEFT ? Turn.RIGHT : Turn.LEFT);
+                .setValue(SHAPE, mirror == Mirror.NONE || turn == Turn.STRAIGHT || turn == Turn.RISING ? turn : turn == Turn.LEFT ? Turn.RIGHT : Turn.LEFT);
     }
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return BODY;
+        return state.getValue(SHAPE) == Turn.RISING ? RAMPS[state.getValue(FACING).get2DDataValue()] : BODY;
     }
 
     @Override
@@ -132,16 +148,33 @@ public class LineBeltBlock extends BaseEntityBlock {
         return level.isClientSide || type != ModRegistry.LINE_BELT_BE.get() ? null : (lvl, pos, st, be) -> ((LineBeltBlockEntity) be).serverTick();
     }
 
-    /** With an empty hand: sneaking turns the belt a quarter, otherwise it takes off what lies on it. Anything in the hand is left to do what it does, so belts are laid one against the other as any block is. */
+    /** With an empty hand: sneaking turns the belt a quarter, otherwise it takes off what lies on it. A stick toggles the ramp. A non-block test piece goes on the belt; blocks are still placed normally. */
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!player.getItemInHand(hand).isEmpty() || !(level.getBlockEntity(pos) instanceof LineBeltBlockEntity belt)) {
+        ItemStack held = player.getItemInHand(hand);
+        if (held.getItem() instanceof net.minecraft.world.item.BlockItem || !(level.getBlockEntity(pos) instanceof LineBeltBlockEntity belt)) {
             return InteractionResult.PASS;
         }
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }
-        if (player.isShiftKeyDown()) {
+        if (held.is(net.minecraft.world.item.Items.STICK)) {
+            if (!player.mayBuild()) return InteractionResult.PASS;
+            if (!belt.item().isEmpty() || !belt.rising() && !level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()) {
+                player.displayClientMessage(Component.translatable("message.autofeeder.belt.clear"), true);
+            } else {
+                Turn turn = belt.rising() ? Turn.STRAIGHT : Turn.RISING;
+                level.setBlock(pos, shaped(state.setValue(SHAPE, turn), level, pos), Block.UPDATE_ALL);
+                player.displayClientMessage(Component.translatable(turn == Turn.RISING ?
+                        "message.autofeeder.belt.up" : "message.autofeeder.belt.flat"), true);
+            }
+        } else if (!held.isEmpty()) {
+            if (belt.take(held.copyWithCount(1), Direction.UP)) {
+                if (!player.isCreative()) held.shrink(1);
+            } else {
+                player.displayClientMessage(Component.translatable("message.autofeeder.belt.busy"), true);
+            }
+        } else if (player.isShiftKeyDown()) {
             Direction front = state.getValue(FACING).getClockWise();
             level.setBlock(pos, shaped(state.setValue(FACING, front), level, pos), Block.UPDATE_ALL);
             belt.turned(front);

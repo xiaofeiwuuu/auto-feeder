@@ -81,7 +81,7 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
 
     /** The line this console watches: the one it was switched to while that is there, else the nearest. */
     @org.jetbrains.annotations.Nullable
-    private LineMotorBlockEntity motor() {
+    LineMotorBlockEntity motor() {
         List<LineMotorBlockEntity> all = LineMotorBlockEntity.within(level, worldPosition, REACH);
         lines = all.size();
         index = 0;
@@ -125,7 +125,7 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
             }
             return;
         }
-        motor.setHalted(!motor.halted());
+        motor.setSwitchedOff(!motor.halted());
         halted = motor.halted();
         level.setBlock(worldPosition, getBlockState().setValue(LineConsoleBlock.ON, !halted), Block.UPDATE_ALL);
         level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.6F, halted ? 0.5F : 0.7F);

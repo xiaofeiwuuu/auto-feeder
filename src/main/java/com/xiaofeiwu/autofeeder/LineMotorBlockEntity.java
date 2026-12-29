@@ -125,6 +125,17 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     private boolean dirty;
     /** Stopped at a console: it stays so until somebody starts it there again. */
     private boolean halted;
+    private final ProductionLog daily = new ProductionLog();
+
+    List<BlockPos> stations() {
+        rescan();
+        return status == Status.OK ? List.copyOf(path) : List.of();
+    }
+
+    // Only prevent new work: a full store should never leave an animal hanging mid-process.
+    boolean stockReached() {
+        return LineSurvey.fullStore(level, path);
+    }
     @Nullable
     private AABB bounds;
     /** The motors that are loaded, by level: how a console finds the line it watches. */
@@ -153,7 +164,58 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
 
     public void setHalted(boolean halted) {
         this.halted = halted;
+        if (!halted) {
+            setFloorHeld(false);
+        }
         sync();
+    }
+
+    /** Switched off at a console: the floor line under the arms stands too. Stopped any other way, the floor runs on, which is how a jam clears. */
+    private boolean floorHeld;
+    private boolean fedFloor;
+
+    public boolean floorHeld() {
+        return floorHeld;
+    }
+
+    /** The console's switch: the line stands, and so does the floor under it, every pile where it is. */
+    public void setSwitchedOff(boolean off) {
+        setHalted(off);
+        setFloorHeld(off);
+    }
+
+    private void setFloorHeld(boolean held) {
+        if (floorHeld != held) {
+            floorHeld = held;
+            setChanged();
+        }
+        feedFloor();
+    }
+
+    /** Tells the floor what this line's arms drop into, and whether it may run; said again now and then, as things are built and taken away. */
+    private void feedFloor() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (isRemoved()) {
+            FloorPower.feed(level, worldPosition, null);
+            return;
+        }
+        java.util.Set<BlockPos> first = new java.util.HashSet<>();
+        for (BlockPos cell : path) {
+            if (level.isLoaded(cell) && level.getBlockState(cell).getBlock() instanceof LineBlock line && line.kind() == LineBlock.Kind.ARM) {
+                BlockEntity below = receiver(level, cell);
+                if (below instanceof LineTankBlockEntity) { // a tank may stand on a filling machine
+                    BlockPos at = below.getBlockPos();
+                    while (level.getBlockEntity(at) instanceof LineTankBlockEntity) at = at.below();
+                    below = level.getBlockEntity(at);
+                }
+                if (below instanceof Conveyor) {
+                    first.add(below.getBlockPos());
+                }
+            }
+        }
+        FloorPower.feed(level, worldPosition, new FloorPower.Feed(first, !floorHeld));
     }
 
     /** Standing still because somebody wants it to: a console's switch, or a redstone signal. */
@@ -189,7 +251,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             List<BlockPos> next = new ArrayList<>();
             for (Direction d : orderFrom(prev == null ? heading : Direction.NORTH)) {
                 BlockPos n = at.relative(d);
-                if (level.getBlockState(n).getBlock() instanceof LineBlock) {
+                if (level.isLoaded(n) && level.getBlockState(n).getBlock() instanceof LineBlock) {
                     next.add(n);
                 }
             }
@@ -255,6 +317,10 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
 
     public void serverTick() {
         long now = level.getGameTime();
+        if (now % 20 == 0 || !fedFloor) {
+            fedFloor = true;
+            feedFloor();
+        }
         if (moving) {
             if (now - phaseStart >= moveTicks()) {
                 moving = false;
@@ -296,6 +362,8 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         if (status == Status.OK && !hooks.isEmpty() && !stopped() && !blocked()) {
             step = Math.floorMod(step + 1, path.size());
             moving = true;
+            FactorySounds.play(level, worldPosition, SoundEvents.PISTON_CONTRACT, 0.19F, 0.55F, 31);
+            FactorySounds.play(level, worldPosition, SoundEvents.CHAIN_STEP, 0.28F, 0.75F, 13);
             phaseStart = now;
             for (Hook hook : hooks) {
                 hook.idle = hook.kind == EMPTY ? 0 : hook.idle + 1;
@@ -350,6 +418,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             if (known != null) {
                 known.remove(worldPosition);
             }
+            FloorPower.feed(level, worldPosition, null);
         }
     }
 
@@ -439,6 +508,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             hang(hook);
         }
         pending = eachStation(true) || !FeederConfig.LINE_SKIP_IDLE.get();
+        if (pending && !hooks.isEmpty()) FactorySounds.play(level, worldPosition, SoundEvents.IRON_TRAPDOOR_CLOSE, 0.21F, 0.82F, 12);
     }
 
     private boolean eachStation(boolean begin) {
@@ -478,7 +548,14 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                             if (tool.is(net.minecraft.world.item.Items.BUCKET) || tool.is(net.minecraft.world.item.Items.GLASS_BOTTLE)) {
                                 sound(cell, SoundEvents.BUCKET_FILL, 0.35F);
                             } else {
-                                sound(cell, SoundEvents.SHEEP_SHEAR, 0.6F);
+                                var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(tool.getItem());
+                                SoundEvent event = switch (id == null ? "" : id.getPath()) {
+                                    case "bone_saw" -> SoundEvents.GRINDSTONE_USE;
+                                    case "skinning_knife" -> SoundEvents.AXE_STRIP;
+                                    case "gut_knife", "butcher_knife" -> SoundEvents.PLAYER_ATTACK_SWEEP;
+                                    default -> SoundEvents.SHEEP_SHEAR;
+                                };
+                                sound(cell, event, 0.46F);
                             }
                         } else {
                             cut(hook, cell, station);
@@ -501,9 +578,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             BlockPos cell = path.get(cellOf(hook));
             Vec3 at = under(cell).add(0, -LineRendererMath.HANG - 0.7, 0);
             ((ServerLevel) level).sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 30, 0.35, 0.45, 0.35, 0.6);
-            level.playSound(null, cell.below(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 0.2F, 1.9F);
-            level.playSound(null, cell.below(), SoundEvents.REDSTONE_TORCH_BURNOUT, SoundSource.BLOCKS, 0.7F, 1.4F);
-            level.playSound(null, cell.below(), SoundEvents.GENERIC_HURT, SoundSource.NEUTRAL, 0.4F, 1.2F);
+            FactorySounds.play(level, cell.below(), SoundEvents.LIGHTNING_BOLT_IMPACT, 0.2F, 1.9F, 7);
+            FactorySounds.play(level, cell.below(), SoundEvents.REDSTONE_TORCH_BURNOUT, 0.7F, 1.4F, 7);
+            FactorySounds.play(level, cell.below(), SoundEvents.GENERIC_HURT, 0.4F, 1.2F, 7);
         }
     }
 
@@ -525,31 +602,26 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         AABB reach = new AABB(cell).inflate(8, 6, 8);
         Vec3 from = under(cell);
         Animal best = null;
-        // The stock that counts is what shares the animal's pen: the ground it can walk to. The pens next door, and the
-        // floor above, are somebody else's. A pen that cannot be made out (ground not loaded) is left alone.
-        List<Pen> pens = new ArrayList<>();
+        // Small animals may pass under a low roof where a cow cannot.
+        Pen[] pens = new Pen[2];
+        boolean[] scanned = new boolean[2];
         for (Animal animal : level.getEntitiesOfClass(Animal.class, below, a -> a.isAlive() && !a.isBaby() && !spared(a))) {
             if (best != null && animal.distanceToSqr(from) >= best.distanceToSqr(from)) {
                 continue;
             }
-            Pen pen = null;
-            for (Pen known : pens) {
-                pen = pen == null && known.holds(animal) ? known : pen;
+            int kind = animal.getBbHeight() > 1 ? 1 : 0;
+            if (!scanned[kind]) {
+                scanned[kind] = true;
+                pens[kind] = Pen.under(level, cell, reach, kind == 1);
             }
-            if (pen == null) {
-                pen = Pen.around(level, animal.blockPosition(), reach, animal.getBbHeight() > 1);
-                if (pen == null) {
-                    continue;
-                }
-                pens.add(pen);
-            }
-            Pen its = pen;
+            Pen its = pens[kind];
+            if (its == null || !its.holds(animal)) continue;
             int ofItsKind = level.getEntitiesOfClass(Animal.class, reach, a -> a.isAlive() && !a.isBaby() && a.getType() == animal.getType() && !spared(a) && its.holds(a)).size();
             if (ofItsKind > FeederConfig.LINE_KEEP.get()) {
                 best = animal;
             }
         }
-        if (best == null) {
+        if (best == null || stockReached()) {
             return;
         }
         CompoundTag saved = new CompoundTag();
@@ -564,13 +636,15 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         hook.liftY = (float) (best.getY() - (from.y - LineRendererMath.HANG));
         hook.liftZ = (float) (best.getZ() - from.z);
         hook.liftStart = level.getGameTime();
-        station.work(dwellTicks(), (float) (cell.getY() - best.getY() - best.getBbHeight()));
+        station.grip(dwellTicks(), (float) (cell.getY() - best.getY() - best.getBbHeight()), hook.liftX, hook.liftZ);
         sound(cell, SoundEvents.PISTON_EXTEND, 0.6F);
         best.discard();
     }
 
     private void kill(Hook hook, BlockPos cell) {
         ServerLevel server = (ServerLevel) level;
+        daily.today(level.getDayTime());
+        daily.processed();
         EntityType<?> type = hook.animal == null ? null : Butchering.typeOf(hook.animal).orElse(null);
         ItemStack carcass = type == null ? ItemStack.EMPTY : Butchering.carcassOf(server, type, hook.animal);
         hook.kind = CARCASS;
@@ -647,6 +721,8 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             }
             station.setTool(tool);
         }
+        daily.today(level.getDayTime());
+        yield.forEach(daily::produced);
         deliver(station, yield);
     }
 
@@ -750,7 +826,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     }
 
     private void sound(BlockPos at, SoundEvent sound, float volume) {
-        level.playSound(null, at, sound, SoundSource.BLOCKS, volume, 0.9F + level.random.nextFloat() * 0.2F);
+        FactorySounds.play(level, at, sound, volume, 0.9F + level.random.nextFloat() * 0.2F, 5);
     }
 
     // ---- hooks on and off -------------------------------------------------------------------------------
@@ -882,6 +958,11 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             out.add(new Row(2, self, statusLine()));
             return out;
         }
+        daily.today(level.getDayTime());
+        out.add(new Row(0, self, daily.row()));
+        if (stockReached()) {
+            out.add(new Row(0, new ItemStack(ModRegistry.LINE_FRIDGE.get()), Component.translatable("report.autofeeder.stock_hold")));
+        }
         if (hooks.isEmpty()) {
             out.add(new Row(2, new ItemStack(ModRegistry.LINE_HOOK.get()), Component.translatable("info.autofeeder.line.no_hooks")));
         }
@@ -1004,6 +1085,12 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
      */
     private void downstream(BlockPos cell, int number, java.util.Set<BlockPos> seen, List<Row> rows) {
         BlockEntity first = receiver(level, cell);
+        // A collection tank may feed a bottler through the bottom of the column.
+        if (first instanceof LineTankBlockEntity) {
+            BlockPos at = first.getBlockPos();
+            while (level.getBlockEntity(at) instanceof LineTankBlockEntity) at = at.below();
+            first = level.getBlockEntity(at);
+        }
         if (!(first instanceof Conveyor)) {
             return;
         }
@@ -1026,7 +1113,7 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         return status != Status.OK ? statusLine() : Component.translatable("info.autofeeder.line.cells", path.size(), hooks.size());
     }
 
-    private Component statusLine() {
+    Component statusLine() {
         return Component.translatable("info.autofeeder.line.status." + status.name().toLowerCase(java.util.Locale.ROOT))
                 .withStyle(status == Status.OK ? ChatFormatting.GREEN : ChatFormatting.RED);
     }
@@ -1071,11 +1158,13 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
+        tag.put("Production", daily.save());
         tag.putInt("Heading", heading.get2DDataValue());
         tag.putInt("Status", status.ordinal());
         tag.putInt("Step", step);
         tag.putBoolean("Moving", moving);
         tag.putBoolean("Halted", halted);
+        tag.putBoolean("FloorHeld", floorHeld);
         tag.putBoolean("Pending", pending);
         tag.putLong("PhaseStart", phaseStart);
         tag.putLongArray("Path", path.stream().mapToLong(BlockPos::asLong).toArray());
@@ -1094,11 +1183,14 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        if (tag.contains("Production")) daily.load(tag.getCompound("Production"));
         heading = Direction.from2DDataValue(tag.getInt("Heading"));
         status = Status.values()[Mth.clamp(tag.getInt("Status"), 0, Status.values().length - 1)];
         step = tag.getInt("Step");
         moving = tag.getBoolean("Moving");
         halted = tag.getBoolean("Halted");
+        // a line stopped at a console before the floor followed the switch: the floor stands with it from now on
+        floorHeld = halted && (!tag.contains("FloorHeld") || tag.getBoolean("FloorHeld"));
         pending = tag.getBoolean("Pending");
         phaseStart = tag.getLong("PhaseStart");
         List<BlockPos> cells = new ArrayList<>();

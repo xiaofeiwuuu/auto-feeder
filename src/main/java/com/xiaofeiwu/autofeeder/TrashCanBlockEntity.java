@@ -27,6 +27,23 @@ import org.jetbrains.annotations.Nullable;
 public class TrashCanBlockEntity extends BlockEntity implements MenuProvider {
 
     private long lidUntil;
+    // Only conveyor deliveries require an explicit sample. Plain hoppers and players retain their old behaviour.
+    private final java.util.List<ItemStack> waste = new java.util.ArrayList<>();
+
+    boolean permits(ItemStack stack) {
+        return waste.stream().anyMatch(sample -> ItemStack.isSameItemSameTags(sample, stack));
+    }
+
+    int toggleWaste(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        boolean removed = waste.removeIf(sample -> ItemStack.isSameItemSameTags(sample, stack));
+        if (!removed) {
+            if (waste.size() >= 8) return 0;
+            waste.add(stack.copyWithCount(1));
+        }
+        setChanged();
+        return removed ? -1 : 1;
+    }
 
     void openForDelivery(int ticks) {
         lidUntil = level.getGameTime() + ticks;
@@ -109,6 +126,9 @@ public class TrashCanBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
+        net.minecraft.nbt.ListTag samples = new net.minecraft.nbt.ListTag();
+        for (ItemStack stack : waste) samples.add(stack.save(new CompoundTag()));
+        tag.put("BeltWaste", samples);
         if (!undo.getItem(0).isEmpty()) {
             tag.put("Last", undo.getItem(0).save(new CompoundTag()));
         }
@@ -117,6 +137,11 @@ public class TrashCanBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        waste.clear();
+        for (var entry : tag.getList("BeltWaste", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            ItemStack stack = ItemStack.of((CompoundTag) entry);
+            if (!stack.isEmpty() && waste.size() < 8) waste.add(stack);
+        }
         undo.setItem(0, tag.contains("Last") ? ItemStack.of(tag.getCompound("Last")) : ItemStack.EMPTY);
     }
 

@@ -16,6 +16,8 @@ public class LineHopperRenderer implements BlockEntityRenderer<LineHopperBlockEn
 
     @Override
     public void render(LineHopperBlockEntity hopper, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        FlowMarks.drawPorts(hopper, hopper.facing(), pose, buffers);
+        LineBeltRenderer.handoff(hopper.transfer(), hopper.getLevel(), partialTick, pose, buffers, light);
         pose.pushPose();
         LineBeltRenderer.turn(pose, hopper.facing());
         int used = hopper.used();
@@ -29,7 +31,7 @@ public class LineHopperRenderer implements BlockEntityRenderer<LineHopperBlockEn
             for (int slot = 0; slot < LineHopperBlockEntity.SLOTS && shown < 3; slot++) {
                 ItemStack pile = hopper.items().getStackInSlot(slot);
                 if (!pile.isEmpty()) {
-                    LineBeltRenderer.pile(pile, hopper.getLevel(), pose, buffers, 0.5F + (shown - 1) * 0.12F * (shown % 2 == 0 ? 1 : -1), (10.6F + shown * 1.1F) / 16, 0.5F + (shown == 1 ? 0.1F : -0.06F), shown * 1.1F, light);
+                    LineBeltRenderer.pile(pile, hopper.getLevel(), pose, buffers, 0.5F + (shown - 1) * 0.12F * (shown % 2 == 0 ? 1 : -1), (10.6F + shown * 1.1F) / 16 + hopper.bounce(partialTick), 0.5F + (shown == 1 ? 0.1F : -0.06F), shown * 1.1F, light);
                     shown++;
                 }
             }

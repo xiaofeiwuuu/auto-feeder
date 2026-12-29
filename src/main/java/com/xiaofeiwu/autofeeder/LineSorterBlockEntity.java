@@ -33,9 +33,57 @@ import java.util.List;
  * player and nothing ever comes out of the list. A pile whose way is shut waits; it is never sent another way.
  */
 public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Conveyor {
+    private final LineTransfer transfer = new LineTransfer();
+
+    @Override
+    public LineTransfer transfer() {
+        return transfer;
+    }
+
 
     public static final int SAMPLES = 4;
     public static final int LEFT = 0, RIGHT = 1, FRONT = 2;
+
+    public enum Filter {
+        NONE, FOOD, MEAT, LEATHER, BONE;
+
+        private final net.minecraft.tags.TagKey<Item> tag = net.minecraft.tags.TagKey.create(
+                net.minecraft.core.registries.Registries.ITEM, new ResourceLocation(AutoFeederMod.MODID, "sorting/" + name().toLowerCase(java.util.Locale.ROOT)));
+
+        boolean matches(ItemStack stack) {
+            return this != NONE && (stack.is(tag) || this == FOOD && LineFridgeBlockEntity.keeps(stack));
+        }
+
+        Component label() {
+            return Component.translatable("info.autofeeder.filter." + name().toLowerCase(java.util.Locale.ROOT));
+        }
+
+        static Filter read(String id) {
+            for (Filter filter : values()) if (filter.name().equals(id)) return filter;
+            return NONE;
+        }
+    }
+
+    private final Filter[] filters = {Filter.NONE, Filter.NONE};
+
+    public Filter filter(int side) {
+        return filters[side];
+    }
+
+    public Filter cycle(int side) {
+        filters[side] = Filter.values()[(filters[side].ordinal() + 1) % Filter.values().length];
+        reroute();
+        return filters[side];
+    }
+
+    private void reroute() {
+        if (!item.isEmpty()) {
+            way = wayOf(item);
+            stuckSince = -1;
+            why = MOVING;
+        }
+        sync();
+    }
 
     private final List<Item> left = new ArrayList<>(), right = new ArrayList<>();
     private ItemStack item = ItemStack.EMPTY;
@@ -88,7 +136,11 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
 
     /** Where such a thing goes. */
     public int wayOf(ItemStack stack) {
-        return left.contains(stack.getItem()) ? LEFT : right.contains(stack.getItem()) ? RIGHT : FRONT;
+        // An exact exception on either side beats a broad category on the other.
+        if (left.contains(stack.getItem())) return LEFT;
+        if (right.contains(stack.getItem())) return RIGHT;
+        if (filters[LEFT].matches(stack)) return LEFT;
+        return filters[RIGHT].matches(stack) ? RIGHT : FRONT;
     }
 
     /** Puts this thing on a side's list, or takes it off when it is there. Returns 1 added, -1 removed, 0 the list is full. */
@@ -103,21 +155,13 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
             list.add(sample);
             result = 1;
         }
-        if (!item.isEmpty()) {
-            way = wayOf(item);
-            stuckSince = -1;
-        }
-        sync();
+        reroute();
         return result;
     }
 
     public void clear(int side) {
         samples(side).clear();
-        if (!item.isEmpty()) {
-            way = wayOf(item);
-            stuckSince = -1;
-        }
-        sync();
+        reroute();
     }
 
     public boolean take(ItemStack stack, Direction side) {
@@ -129,6 +173,7 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
         progress = 0;
         from = side;
         way = wayOf(item);
+        if (way != FRONT) FactorySounds.play(level, worldPosition, net.minecraft.sounds.SoundEvents.TRIPWIRE_CLICK_ON, 0.22F, 1.25F, 7);
         stuckSince = -1;
         why = MOVING;
         sync();
@@ -146,7 +191,7 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
     }
 
     void serverTick() {
-        boolean off = level.hasNeighborSignal(worldPosition);
+        boolean off = !FloorPower.runs(level, worldPosition);
         if (off != stopped) {
             stopped = off;
             sync();
@@ -194,7 +239,9 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
 
     @Override
     public List<BlockPos> outlets() {
-        return List.of(worldPosition.relative(outlet(LEFT)), worldPosition.relative(outlet(RIGHT)), worldPosition.relative(outlet(FRONT)));
+        return List.of(Conveyor.target(level, worldPosition, outlet(LEFT), true),
+                Conveyor.target(level, worldPosition, outlet(RIGHT), true),
+                Conveyor.target(level, worldPosition, outlet(FRONT), true));
     }
 
     @Override
@@ -228,8 +275,12 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
             out.add(Component.translatable("info.autofeeder.conveyor.stopped").withStyle(ChatFormatting.RED));
         }
         for (int side = LEFT; side <= RIGHT; side++) {
+            if (filter(side) != Filter.NONE) {
+                out.add(Component.translatable("info.autofeeder.sorter.category", wayName(side), filter(side).label()).withStyle(ChatFormatting.AQUA));
+            }
             List<Item> list = samples(side);
             if (list.isEmpty()) {
+                if (filter(side) != Filter.NONE) continue;
                 out.add(Component.translatable("info.autofeeder.sorter.none", wayName(side)).withStyle(ChatFormatting.GRAY));
             } else {
                 net.minecraft.network.chat.MutableComponent names = Component.empty();
@@ -281,6 +332,8 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
+        tag.putString("LeftFilter", filter(LEFT).name());
+        tag.putString("RightFilter", filter(RIGHT).name());
         tag.put("Left", names(left));
         tag.put("Right", names(right));
         tag.putInt("Way", way);
@@ -299,6 +352,9 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        transfer.read(tag);
+        filters[LEFT] = Filter.read(tag.getString("LeftFilter"));
+        filters[RIGHT] = Filter.read(tag.getString("RightFilter"));
         read(tag.getList("Left", Tag.TAG_STRING), left);
         read(tag.getList("Right", Tag.TAG_STRING), right);
         way = Math.max(LEFT, Math.min(FRONT, tag.getInt("Way")));
@@ -313,12 +369,23 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
 
     @Override
     public @NotNull CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        return transfer.update(saveWithoutMetadata(), level);
     }
 
     @Override
     public ClientboundBlockEntityDataPacket getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    private boolean accepts(Direction side) {
+        return !isRemoved() && (side == Direction.UP || side == facing().getOpposite());
+    }
+
+    @Override
+    public void setBlockState(BlockState state) {
+        Direction old = facing();
+        super.setBlockState(state);
+        if (old != facing()) invalidatePorts();
     }
 
     private IItemHandler handler(Direction side) {
@@ -335,13 +402,8 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
 
             @Override
             public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-                if (!item.isEmpty() || stack.isEmpty()) {
-                    return stack;
-                }
-                if (!simulate) {
-                    take(stack, side);
-                }
-                return ItemStack.EMPTY;
+                if (!accepts(side) || !item.isEmpty() || stack.isEmpty()) return stack;
+                return simulate || take(stack, side) ? ItemStack.EMPTY : stack;
             }
 
             @Override
@@ -356,7 +418,7 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
 
             @Override
             public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-                return true;
+                return accepts(side);
             }
         };
     }
@@ -366,7 +428,7 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
     public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
         if (cap == ForgeCapabilities.ITEM_HANDLER) {
             Direction by = side == null ? Direction.UP : side;
-            if (by == Direction.UP || by == facing().getOpposite()) {
+            if (accepts(by)) {
                 if (sides[by.ordinal()] == null) {
                     sides[by.ordinal()] = LazyOptional.of(() -> handler(by));
                 }
@@ -380,6 +442,10 @@ public class LineSorterBlockEntity extends BlockEntity implements InfoSource, Co
     @Override
     public void invalidateCaps() {
         super.invalidateCaps();
+        invalidatePorts();
+    }
+
+    private void invalidatePorts() {
         for (int i = 0; i < sides.length; i++) {
             if (sides[i] != null) {
                 sides[i].invalidate();

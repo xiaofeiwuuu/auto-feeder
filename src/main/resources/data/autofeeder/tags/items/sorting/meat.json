@@ -1,0 +1,75 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:beef",
+    "minecraft:chicken",
+    "minecraft:mutton",
+    "minecraft:porkchop",
+    "minecraft:rabbit",
+    "minecraft:cooked_beef",
+    "minecraft:cooked_chicken",
+    "minecraft:cooked_mutton",
+    "minecraft:cooked_porkchop",
+    "minecraft:cooked_rabbit",
+    {
+      "id": "#forge:raw_meats",
+      "required": false
+    },
+    {
+      "id": "#forge:cooked_meats",
+      "required": false
+    },
+    {
+      "id": "#forge:meats",
+      "required": false
+    },
+    {
+      "id": "#forge:raw_beef",
+      "required": false
+    },
+    {
+      "id": "#forge:raw_mutton",
+      "required": false
+    },
+    {
+      "id": "#forge:raw_pork",
+      "required": false
+    },
+    {
+      "id": "#forge:raw_chicken",
+      "required": false
+    },
+    {
+      "id": "#forge:beef",
+      "required": false
+    },
+    {
+      "id": "#forge:chicken",
+      "required": false
+    },
+    {
+      "id": "#forge:pork",
+      "required": false
+    },
+    {
+      "id": "#forge:goat",
+      "required": false
+    },
+    {
+      "id": "#forge:mutton",
+      "required": false
+    },
+    {
+      "id": "#forge:rabbit",
+      "required": false
+    },
+    {
+      "id": "#forge:meat",
+      "required": false
+    },
+    {
+      "id": "#forge:ground_meat",
+      "required": false
+    }
+  ]
+}

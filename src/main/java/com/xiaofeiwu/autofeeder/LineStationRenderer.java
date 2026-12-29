@@ -40,14 +40,24 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
                 float up = w * dwell / Math.max(1, dwell - LineMotorBlockEntity.SHOCK_TICKS);
                 float grip = smooth(up * 4) * (1 - smooth((up - 0.25F) / 0.75F));
                 double out = Mth.lerp(grip, 0.15, Math.max(0.15, station.reach() + BODY));
-                chain(pose, buffers, 0.5, BODY, 0.5, out, light);
+                float x = station.gripX * grip, z = station.gripZ * grip;
+                pose.pushPose();
+                pose.translate(0.5, BODY, 0.5);
+                pose.mulPose(new org.joml.Quaternionf().rotationTo(0, -1, 0, x, (float) -out, z));
+                chain(pose, buffers, 0, 0, 0, Math.sqrt(out * out + x * x + z * z), light);
+                pose.popPose();
+                pose.pushPose();
+                pose.translate(x, 0, z);
                 double tip = BODY - out;
-                float open = up < 0.22F || up >= 1 ? 0.16F : 0.08F;
+                float closed = smooth((up - 0.16F) / 0.10F) * (1 - smooth((up - 0.88F) / 0.12F));
+                float open = 0.175F - closed * 0.098F;
                 for (int i = 0; i < 4; i++) { // four fingers
                     double dx = (i % 2 == 0 ? 1 : -1) * open, dz = (i < 2 ? 1 : -1) * open;
                     LineRenderer.box(pose, buffers, Blocks.IRON_BLOCK.defaultBlockState(), 0.5 + dx - 0.04, tip - 0.22, 0.5 + dz - 0.04, 0.5 + dx + 0.04, tip - 0.01, 0.5 + dz + 0.04, light);
+                    LineRenderer.box(pose, buffers, DARK, 0.5 + dx - 0.048, tip - 0.23, 0.5 + dz - 0.048, 0.5 + dx + 0.048, tip - 0.17, 0.5 + dz + 0.048, light);
                 }
                 LineRenderer.box(pose, buffers, Blocks.YELLOW_CONCRETE.defaultBlockState(), 0.5 - 0.215, tip - 0.04, 0.5 - 0.215, 0.5 + 0.215, tip + 0.04, 0.5 + 0.215, light); // wider than the open fingers: their outer sides are not level with its own
+                pose.popPose();
             }
             case BLADE -> {
                 float swing = w == 0 ? 0 : Mth.sin(w * Mth.PI * 3); // three chops in a stop
@@ -87,10 +97,17 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
                 float shoulder = Mth.lerp(out, -24, -21) + stroke * 6;
                 float elbow = Mth.lerp(out, 148, 14) + stroke * (collecting ? 5 : 11);
                 float tilt = pouring ? smooth(flight * 4) * out : 0;
-                float roll = collecting ? -shoulder - elbow - 112 * tilt : stroke * 20;
+                float roll = collecting ? -shoulder - elbow - 112 * tilt : switch (name) {
+                    case "bone_saw" -> -16 * out + 4 * stroke;
+                    case "skinning_knife" -> 38 * stroke;
+                    case "butcher_knife" -> -34 * Math.abs(stroke);
+                    default -> stroke * 20;
+                };
                 double upper = 0.46, fore = 0.43;
                 pose.pushPose();
                 pose.translate(0.825, BODY - 0.07, 0.5);
+                if (name.equals("bone_saw")) pose.translate(0, 0, stroke * 0.14);
+                if (name.equals("skinning_knife")) pose.translate(0, -0.18 * stroke, 0);
                 LineRenderer.box(pose, buffers, STEEL, -0.082, -0.082, -0.082, 0.082, 0.082, 0.082, light);   // the shoulder joint: just larger than the body's stub it turns on, or their sides flicker
                 pose.mulPose(Axis.ZP.rotationDegrees(shoulder));
                 LineRenderer.box(pose, buffers, DARK, -0.045, -upper, -0.045, 0.045, 0, 0.045, light);          // the upper arm
@@ -134,12 +151,13 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
         float end = 1 - station.distance() - 0.23F;
         float start = Math.max(station.stream().isEmpty() ? -1.15F : -0.87F, end + 0.42F);
         if (!station.stream().isEmpty()) {
-            float bottom = Mth.lerp(smooth(t * 2.4F), start, end);
+            float fall = Mth.clamp(0.23F + station.distance() * 0.045F, 0.29F, 0.59F);
+            float bottom = Mth.lerp(smooth((t - 0.09F) / fall), start, end);
             float top = Mth.lerp(smooth((t - 0.55F) / 0.45F), start, end);
             float width = 0.062F + 0.008F * Mth.sin(t * 6 * Mth.PI);
             if (top > bottom) LineTankRenderer.drawFluid(station.stream(), pose, buffers, light, 0.5F - width, bottom, top);
-            if (t > 0.42F && t < 0.94F) {
-                float splash = (t - 0.42F) / 0.52F;
+            if (t > fall + 0.09F && t < 0.98F) {
+                float splash = (t - fall - 0.09F) / (0.89F - fall);
                 for (int i = 0; i < 3; i++) {
                     pose.pushPose();
                     float angle = i * 2 * Mth.PI / 3;
@@ -151,7 +169,7 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
             }
         }
         if (!station.sample().isEmpty()) {
-            float arc = Mth.sin(t * Mth.PI);
+            float arc = Mth.sin(t * Mth.PI) * Math.min(1F, station.distance() * 0.28F);
             pose.pushPose();
             pose.translate(0.5 + 0.13 * arc, Mth.lerp(t * t, start, end - 0.12F) + 0.08 * arc, 0.5);
             // Butchercraft hides are two-block, one-sided carpets. Their FIXED transform faces into the wall.

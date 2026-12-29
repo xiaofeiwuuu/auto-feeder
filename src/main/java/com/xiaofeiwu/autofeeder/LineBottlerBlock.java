@@ -97,6 +97,10 @@ public class LineBottlerBlock extends BaseEntityBlock {
             return InteractionResult.SUCCESS;
         }
         if (!held.isEmpty()) {
+            if (!bottler.acceptsEmpty(held)) {
+                player.displayClientMessage(Component.translatable("info.autofeeder.bottler.wrong_mode"), true);
+                return InteractionResult.CONSUME;
+            }
             ItemStack left = bottler.empties().insertItem(0, held.copy(), false);
             if (left.getCount() == held.getCount()) {
                 player.displayClientMessage(Component.translatable("message.autofeeder.bottler.no_room"), true);
@@ -111,6 +115,9 @@ public class LineBottlerBlock extends BaseEntityBlock {
             ItemHandlerHelper.giveItemToPlayer(player, bottler.output().extractItem(0, 64, false));
         } else {
             bottler.nextMode();
+            if (bottler.wrongContainer()) {
+                ItemHandlerHelper.giveItemToPlayer(player, bottler.empties().extractItem(0, 64, false));
+            }
             player.displayClientMessage(Component.translatable("info.autofeeder.bottler.mode." + bottler.mode().name().toLowerCase(java.util.Locale.ROOT)), true);
         }
         return InteractionResult.CONSUME;

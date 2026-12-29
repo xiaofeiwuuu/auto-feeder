@@ -667,7 +667,7 @@ public class MachineGameTests {
         h.runAfterDelay(4, () -> {
             for (int i = 0; i < 3; i++) {
                 var state = h.getLevel().getBlockState(h.absolutePos(base.above(i)));
-                check(state.getValue(LineTankBlock.TOP) == (i == 2) && state.getValue(LineTankBlock.BOTTOM) == (i == 0), "wrong tank ends");
+                check(state.getValue(LineTankBlock.TOP) == (i == 2) && state.getValue(LineTankBlock.BOTTOM) == (i == 0), "wrong tank ends: tank " + i + " is " + state + ", t " + h.getTick());
             }
             h.setBlock(base.above(2), Blocks.AIR);
             check(h.getLevel().getBlockState(h.absolutePos(base.above())).getValue(LineTankBlock.TOP), "new top stayed closed");
@@ -838,6 +838,19 @@ public class MachineGameTests {
         return net.minecraft.world.phys.AABB.of(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(h.absolutePos(new BlockPos(0, 0, 0)), h.absolutePos(new BlockPos(8, 7, 8))));
     }
 
+    /**
+     * A floor that switches on whatever line stands on it: a floor line does not run until it has a redstone signal
+     * somewhere. The first row stays stone: the test frame keeps a command block just outside it that starts the
+     * test next door again when it is powered.
+     */
+    private static void liveFloor(GameTestHelper h) {
+        for (int x = 0; x < 9; x++) {
+            for (int z = 0; z < 9; z++) {
+                h.setBlock(new BlockPos(x, 0, z), z == 0 ? Blocks.STONE : Blocks.REDSTONE_BLOCK);
+            }
+        }
+    }
+
     private static void floor(GameTestHelper h) {
         for (int x = 0; x < 9; x++) {
             for (int z = 0; z < 9; z++) {
@@ -924,7 +937,7 @@ public class MachineGameTests {
     /** The first thing to build: hopper, three belts in a row, a chest. Everything arrives, as it was, and no faster than a belt runs. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void hopperAndBeltCarryGoodsToAChest(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         LineHopperBlockEntity hopper = hopper(h, new BlockPos(1, 1, 1), Direction.EAST);
         for (int x = 2; x <= 4; x++) {
             belt(h, new BlockPos(x, 1, 1), Direction.EAST);
@@ -949,7 +962,7 @@ public class MachineGameTests {
     /** Round a corner, and off the end of the belt into a chest one block lower. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void beltTurnsACornerAndDropsOffItsEnd(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         for (int x = 1; x <= 4; x++) {
             for (int z = 1; z <= 4; z++) {
                 h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
@@ -958,6 +971,7 @@ public class MachineGameTests {
         h.setBlock(new BlockPos(4, 1, 4), Blocks.AIR);
         var chest = chest(h, new BlockPos(4, 1, 5)); // under the cell in front of the last belt
         LineHopperBlockEntity hopper = hopper(h, new BlockPos(1, 2, 1), Direction.EAST);
+        h.setBlock(new BlockPos(0, 2, 1), Blocks.REDSTONE_BLOCK); // the line's switch, at its first block
         belt(h, new BlockPos(2, 2, 1), Direction.EAST);
         belt(h, new BlockPos(3, 2, 1), Direction.EAST);
         belt(h, new BlockPos(4, 2, 1), Direction.SOUTH);
@@ -983,7 +997,7 @@ public class MachineGameTests {
     /** A full chest at the end: the goods wait on the belts and in the hopper, none on the floor; room made, they go on by themselves. */
     @GameTest(template = "empty", timeoutTicks = 500)
     public static void fullChestBacksTheBeltUpAndRoomSetsItGoing(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         LineHopperBlockEntity hopper = hopper(h, new BlockPos(1, 1, 1), Direction.EAST);
         for (int x = 2; x <= 4; x++) {
             belt(h, new BlockPos(x, 1, 1), Direction.EAST);
@@ -1028,7 +1042,7 @@ public class MachineGameTests {
     /** Saved in the middle of a belt, loaded again: the same pile, as far along. A belt taken out drops its pile once; put back, the line goes on. */
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void beltKeepsItsPileThroughSavingTurningAndBreaking(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         for (int x = 1; x <= 4; x++) {
             belt(h, new BlockPos(x, 1, 1), Direction.EAST);
         }
@@ -1081,7 +1095,7 @@ public class MachineGameTests {
     /** Two belts head-on, and a belt stopped by redstone: the piles stay where they are. Two hoppers into one belt: both get their turn. */
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void beltsHoldWhatTheyCannotDeliverAndShareAMerge(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         belt(h, new BlockPos(1, 1, 1), Direction.EAST);
         belt(h, new BlockPos(2, 1, 1), Direction.WEST);
         var a = (LineBeltBlockEntity) h.getBlockEntity(new BlockPos(1, 1, 1));
@@ -1097,21 +1111,23 @@ public class MachineGameTests {
             north.items().setStackInSlot(i, new ItemStack(Items.PORKCHOP, 64));
             south.items().setStackInSlot(i, new ItemStack(Items.CHICKEN, 64));
         }
-        // stopped by a signal
+        // a line of its own with no signal anywhere: it stands, though the lines beside it run
+        h.setBlock(new BlockPos(5, 0, 1), Blocks.STONE);
+        h.setBlock(new BlockPos(6, 0, 1), Blocks.STONE);
         belt(h, new BlockPos(5, 1, 1), Direction.EAST);
+        belt(h, new BlockPos(6, 1, 1), Direction.EAST);
         var stopped = (LineBeltBlockEntity) h.getBlockEntity(new BlockPos(5, 1, 1));
-        var behind = chest(h, new BlockPos(6, 1, 1));
-        h.setBlock(new BlockPos(5, 1, 2), Blocks.REDSTONE_BLOCK);
+        var behind = chest(h, new BlockPos(7, 1, 1));
         stopped.take(new ItemStack(Items.FEATHER, 9), Direction.UP);
         java.util.Map<String, Integer> all = everything(h);
         h.runAfterDelay(120, () -> {
             check(a.item().getCount() == 3 && b.item().getCount() == 4, "belts head-on passed goods or lost them: " + a.item() + ", " + b.item());
-            check(stopped.item().getCount() == 9 && behind.isEmpty(), "a belt with a redstone signal went on running");
+            check(stopped.item().getCount() == 9 && behind.isEmpty(), "a line with no signal anywhere ran");
             check(chest.countItem(Items.PORKCHOP) > 0 && chest.countItem(Items.CHICKEN) > 0, "one of two hoppers feeding a belt never got its turn: " + inside(chest));
-            h.setBlock(new BlockPos(5, 1, 2), Blocks.AIR);
+            h.setBlock(new BlockPos(6, 1, 2), Blocks.REDSTONE_BLOCK); // beside the second belt: the first, which holds the pile, runs too
         });
         h.runAfterDelay(300, () -> {
-            check(behind.countItem(Items.FEATHER) == 9, "the belt did not go on when the signal went");
+            check(behind.countItem(Items.FEATHER) == 9, "a signal at one belt did not set the whole joined line going");
             check(chest.countItem(Items.PORKCHOP) == 192 && chest.countItem(Items.CHICKEN) == 192, "the merge delivered " + inside(chest));
             check(everything(h).equals(all) && nothingOnTheFloor(h), "something was made or lost: " + everything(h));
             h.succeed();
@@ -1119,7 +1135,7 @@ public class MachineGameTests {
     }
 
     /** An arm over a hopper: what it drops is the hopper's at once but is not sent on while it is still falling; a full hopper leaves the rest with the arm. */
-    @GameTest(template = "empty", timeoutTicks = 300)
+    @GameTest(template = "empty", timeoutTicks = 500)
     public static void armDropsIntoAHopperAndKeepsWhatDoesNotFit(GameTestHelper h) {
         line(h).setHalted(true);
         LineHopperBlockEntity hopper = hopper(h, new BlockPos(4, 1, 1), Direction.SOUTH);
@@ -1133,22 +1149,75 @@ public class MachineGameTests {
         h.runAfterDelay(LineStationBlockEntity.FALL_TICKS - 4, () -> check(hopper.count() == 3 && onBelt.item().isEmpty(), "goods were on the belt while they were still shown falling"));
         h.runAfterDelay(80, () -> {
             check(box.countItem(Items.BEEF) == 3, "what fell into the hopper did not reach the chest: " + inside(box));
-            // now the way out is shut and the hopper fills: the fifth pile stays with the arm, and comes after when there is room
+            // now the way out is shut and the hopper fills: the pile after its last stays with the arm, and comes after when there is room
             h.setBlock(new BlockPos(4, 1, 2), Blocks.AIR);
-            LineMotorBlockEntity.deliver(arm, java.util.List.of(new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_AXE), new ItemStack(Items.IRON_HOE), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_SHOVEL)));
-            check(hopper.used() == 4 && arm.blocked(), "a full hopper: used " + hopper.used() + ", arm holding back " + arm.blocked());
+            Item[] tools = {Items.IRON_SWORD, Items.IRON_AXE, Items.IRON_HOE, Items.IRON_PICKAXE, Items.IRON_SHOVEL, Items.STONE_SWORD, Items.STONE_AXE, Items.STONE_HOE, Items.STONE_PICKAXE, Items.STONE_SHOVEL, Items.WOODEN_SWORD};
+            java.util.List<ItemStack> cut = new java.util.ArrayList<>();
+            for (int i = 0; i <= LineHopperBlockEntity.SLOTS; i++) cut.add(new ItemStack(tools[i]));
+            LineMotorBlockEntity.deliver(arm, cut);
+            check(hopper.used() == LineHopperBlockEntity.SLOTS && arm.blocked(), "a full hopper: used " + hopper.used() + ", arm holding back " + arm.blocked());
             check(nothingOnTheFloor(h), "what a full hopper refused fell on the floor");
         });
         h.runAfterDelay(140, () -> {
-            check(hopper.used() == 4 && arm.blocked() && nothingOnTheFloor(h), "a hopper with no way out let its goods go");
+            check(hopper.used() == LineHopperBlockEntity.SLOTS && arm.blocked() && nothingOnTheFloor(h), "a hopper with no way out let its goods go");
             check(hopper.worry() > 0 && hopper.trouble() != null, "a hopper that cannot send says nothing is wrong");
             belt(h, new BlockPos(4, 1, 2), Direction.SOUTH);
         });
-        h.runAfterDelay(260, () -> {
+        h.runAfterDelay(400, () -> {
             check(!arm.blocked() && hopper.count() == 0, "the jam did not clear: arm " + arm.blocked() + ", hopper " + hopper.count());
             java.util.Map<String, Integer> got = inside(box);
-            check(got.size() == 6 && got.values().stream().mapToInt(Integer::intValue).sum() == 8, "the chest should hold 3 beef and 5 tools: " + got);
+            check(got.size() == LineHopperBlockEntity.SLOTS + 2 && got.values().stream().mapToInt(Integer::intValue).sum() == LineHopperBlockEntity.SLOTS + 4, "the chest should hold 3 beef and every tool: " + got);
             check(nothingOnTheFloor(h), "something fell on the floor");
+            h.succeed();
+        });
+    }
+
+    /** The console's switch stops the floor under the line as well: every pile stays where it is, and goes on when the line does. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void consoleSwitchStopsTheFloorLineToo(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        hopper(h, new BlockPos(4, 1, 1), Direction.SOUTH);
+        belt(h, new BlockPos(4, 1, 2), Direction.SOUTH);
+        belt(h, new BlockPos(4, 1, 3), Direction.SOUTH);
+        var box = chest(h, new BlockPos(4, 1, 4));
+        var first = (LineBeltBlockEntity) h.getBlockEntity(new BlockPos(4, 1, 2));
+        h.runAfterDelay(45, () -> {
+            motor.setSwitchedOff(true);
+            check(first.take(new ItemStack(Items.BEEF, 7), Direction.UP), "the belt would not take the test pile");
+        });
+        h.runAfterDelay(130, () -> {
+            check(first.stopped() && first.item().getCount() == 7 && box.countItem(Items.BEEF) == 0, "a belt under a line switched off ran on: " + first.item() + ", chest " + inside(box));
+            motor.setSwitchedOff(false);
+        });
+        h.runAfterDelay(230, () -> {
+            check(!first.stopped() && box.countItem(Items.BEEF) == 7 && nothingOnTheFloor(h), "the floor did not start again with the line: " + inside(box));
+            motor.setHalted(true); // stopped any other way, the floor runs on: that is how a jam under a stopped line clears
+            check(first.take(new ItemStack(Items.BEEF, 2), Direction.UP), "the belt would not take the second pile");
+        });
+        h.runAfterDelay(330, () -> {
+            check(box.countItem(Items.BEEF) == 9, "a line only halted should leave its floor running: " + inside(box));
+            h.succeed();
+        });
+    }
+
+    /** A box over a board or a mill joins the line that fills it to the line the machine sends on: no signal and both stand, one signal and both run. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void boxOverAMachineJoinsTheLineBeforeAndAfter(GameTestHelper h) {
+        floor(h);
+        BlockPos mill = new BlockPos(4, 1, 4);
+        h.setBlock(mill, ModRegistry.LINE_GRINDER.get().defaultBlockState().setValue(LineGrinderBlock.FACING, Direction.EAST));
+        chest(h, mill.above());
+        belt(h, mill.east(), Direction.EAST); // what the mill sends on
+        belt(h, mill.above().west(), Direction.EAST); // what fills the box over it
+        var before = (LineBeltBlockEntity) h.getBlockEntity(mill.above().west());
+        var after = (LineBeltBlockEntity) h.getBlockEntity(mill.east());
+        check(before.take(new ItemStack(Items.COBBLESTONE, 5), Direction.UP), "the belt would not take the test pile");
+        h.runAfterDelay(40, () -> {
+            check(before.stopped() && after.stopped() && before.item().getCount() == 5, "a floor line with no signal anywhere ran: " + before.item());
+            h.setBlock(mill.east().below(), Blocks.REDSTONE_BLOCK); // under the belt after the machine
+        });
+        h.runAfterDelay(110, () -> {
+            check(!before.stopped() && !after.stopped() && before.item().isEmpty(), "a signal after the machine did not reach the belt before its box: " + before.item());
             h.succeed();
         });
     }
@@ -1156,7 +1225,7 @@ public class MachineGameTests {
     /** A sorter: what is on the left's list goes left, what is on the right's right, the rest straight on; a full outlet is waited for, not gone round. */
     @GameTest(template = "empty", timeoutTicks = 500)
     public static void sorterSendsEachThingItsWayAndWaitsForAFullOutlet(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         LineHopperBlockEntity hopper = hopper(h, new BlockPos(1, 1, 4), Direction.EAST);
         belt(h, new BlockPos(2, 1, 4), Direction.EAST);
         h.setBlock(new BlockPos(3, 1, 4), ModRegistry.LINE_SORTER.get().defaultBlockState().setValue(LineSorterBlock.FACING, Direction.EAST));
@@ -1248,6 +1317,9 @@ public class MachineGameTests {
         for (int i = 0; i < ring.size(); i++) {
             belt(h, ring.get(i), ways.get(i));
         }
+        for (int y = 1; y <= 4; y++) {
+            h.setBlock(new BlockPos(1, y, 1), Blocks.REDSTONE_BLOCK); // each ring is a line of its own and wants its own signal
+        }
         int loaded = 0;
         for (int i = 0; i < ring.size(); i += 2) { // every other cell: a ring with no gap in it could never move
             check(((LineBeltBlockEntity) h.getBlockEntity(ring.get(i))).take(new ItemStack(Items.BEEF, 1 + i % 64), Direction.UP), "a belt refused its pile");
@@ -1277,7 +1349,7 @@ public class MachineGameTests {
     /** A belt whose pile cannot go on is seen to stand, and to run again when the pile has gone; a sorter says which of its outlets it is that takes nothing. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void jammedBeltStandsAndSorterNamesTheOutlet(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         belt(h, new BlockPos(1, 1, 1), Direction.EAST);
         belt(h, new BlockPos(2, 1, 1), Direction.EAST);
         var first = (LineBeltBlockEntity) h.getBlockEntity(new BlockPos(1, 1, 1));
@@ -1319,7 +1391,7 @@ public class MachineGameTests {
     /** Under a tank, set to bottles: without bottles it waits and uses nothing; with them it fills only what its output can take; the rest follows when there is somewhere for it to go. */
     @GameTest(template = "empty", timeoutTicks = 500)
     public static void bottlerWaitsForBottlesAndForRoom(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         LineBottlerBlockEntity bottler = bottler(h, new BlockPos(2, 1, 2), Direction.EAST);
         h.setBlock(new BlockPos(2, 2, 2), ModRegistry.LINE_TANK.get());
         var tank = (LineTankBlockEntity) h.getBlockEntity(new BlockPos(2, 2, 2));
@@ -1353,7 +1425,7 @@ public class MachineGameTests {
     /** Set to buckets it fills buckets; set to dye it makes nothing of water, and uses none. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void bottlerMakesOnlyWhatItIsSetTo(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         LineBottlerBlockEntity buckets = bottler(h, new BlockPos(2, 1, 2), Direction.EAST);
         var box = chest(h, new BlockPos(3, 1, 2));
         buckets.setMode(LineBottlerBlockEntity.Mode.BUCKET);
@@ -1392,7 +1464,7 @@ public class MachineGameTests {
             h.succeed(); // no mod with blood here
             return;
         }
-        floor(h);
+        liveFloor(h);
         LineBottlerBlockEntity bottles = bottler(h, new BlockPos(2, 1, 2), Direction.EAST);
         var box = chest(h, new BlockPos(3, 1, 2));
         bottles.tank().fill(new net.minecraftforge.fluids.FluidStack(blood, 1000), DO);
@@ -1416,7 +1488,7 @@ public class MachineGameTests {
     /** A cold store at the end of a belt takes food as it is and leaves the rest on the belt; broken, it gives back what it held, once. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void fridgeTakesFoodFromABeltAndNothingElse(GameTestHelper h) {
-        floor(h);
+        liveFloor(h);
         LineHopperBlockEntity hopper = hopper(h, new BlockPos(1, 1, 1), Direction.EAST);
         belt(h, new BlockPos(2, 1, 1), Direction.EAST);
         h.setBlock(new BlockPos(3, 1, 1), ModRegistry.LINE_FRIDGE.get().defaultBlockState().setValue(LineFridgeBlock.FACING, Direction.NORTH));
@@ -1802,7 +1874,7 @@ public class MachineGameTests {
         var go = net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
         all.fill(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 2000), go);
         h.runAfterDelay(50, () -> {
-            check(barrel.countItem(Items.POTION) == 3 && barrel.countItem(Items.GLASS_BOTTLE) == 0, "three bottles of water should be in the barrel: " + barrel.countItem(Items.POTION));
+            check(barrel.countItem(Items.POTION) == 3 && barrel.countItem(Items.GLASS_BOTTLE) == 0, "three bottles of water should be in the barrel: " + barrel.countItem(Items.POTION) + ", tank " + tank.fluid().getAmount() + ", is " + h.getBlockState(tankAt) + ", t " + h.getTick() + ", time " + h.getLevel().getGameTime());
             check(tank.fluid().getAmount() == 1250, "three bottles are 750 of the 2000: " + tank.fluid().getAmount());
             all.drain(5000, go);
             var blood = net.minecraftforge.registries.ForgeRegistries.FLUIDS.getValue(new net.minecraft.resources.ResourceLocation("butchercraft", "blood_fluid"));
@@ -2067,5 +2139,361 @@ public class MachineGameTests {
             check(cows != null && cows.is(FeedTroughBlockEntity.Stat.NO_WAY), "it should say that they cannot get here");
             h.succeed();
         });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void grabberIgnoresSurplusBeyondFence(GameTestHelper h) {
+        var motor = line(h);
+        for (int x = 0; x < 9; x++) {
+            h.setBlock(new BlockPos(x, 1, 0), Blocks.OAK_FENCE);
+            h.setBlock(new BlockPos(x, 1, 2), Blocks.OAK_FENCE);
+        }
+        for (int x : new int[]{0, 8}) h.setBlock(new BlockPos(x, 1, 1), Blocks.OAK_FENCE);
+        var home = h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 1, 1));
+        var other = h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 1, 3));
+        h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 1, 4));
+        h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 1, 5));
+        check(motor.addHook(h.absolutePos(new BlockPos(2, 5, 1))) == null, "add hook");
+        check(home.isAlive() && other.isAlive(), "caught cow on opposite side of fence");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void sorterRejectsCachedPortAfterRotation(GameTestHelper h) {
+        var pos = new BlockPos(4, 1, 4);
+        h.setBlock(pos, ModRegistry.LINE_SORTER.get().defaultBlockState().setValue(LineSorterBlock.FACING, Direction.EAST));
+        var sorter = (LineSorterBlockEntity)h.getBlockEntity(pos);
+        var cap = sorter.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER, Direction.WEST);
+        var handler = cap.orElseThrow(IllegalStateException::new);
+        h.getLevel().setBlock(h.absolutePos(pos), h.getBlockState(pos).setValue(LineSorterBlock.FACING, Direction.SOUTH), 3);
+        var left = handler.insertItem(0, new ItemStack(Items.BEEF, 5), false);
+        check(!cap.isPresent() && left.getCount() == 5 && sorter.item().isEmpty(), "rotated sorter ate items through cached input");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void fridgeDistinguishesNonFoodFromFull(GameTestHelper h) {
+        var pos = new BlockPos(4, 1, 4);
+        h.setBlock(pos, ModRegistry.LINE_FRIDGE.get());
+        var fridge = (LineFridgeBlockEntity)h.getBlockEntity(pos);
+        var result = Conveyor.push(h.getLevel(), h.absolutePos(pos.west()), Direction.EAST, new ItemStack(Items.BONE), true);
+        check(fridge.used() == 0 && result.left().getCount() == 1 && result.why() == Conveyor.NOT_FOOD, "empty fridge reported full");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void sorterKeepsUnlistedGoodsOutOfTrash(GameTestHelper h) {
+        var pos = new BlockPos(4, 1, 4);
+        h.setBlock(pos, ModRegistry.LINE_SORTER.get().defaultBlockState().setValue(LineSorterBlock.FACING, Direction.EAST));
+        var sorter = (LineSorterBlockEntity)h.getBlockEntity(pos);
+        h.setBlock(pos.east(), ModRegistry.TRASH_CAN.get());
+        h.setBlock(pos.below(), Blocks.REDSTONE_BLOCK); // a floor line only runs with a signal
+        sorter.toggle(LineSorterBlockEntity.LEFT, Items.BEEF);
+        check(sorter.take(new ItemStack(Items.DIAMOND, 7), Direction.WEST), "failed to load");
+        h.runAfterDelay(20, () -> {
+            check(sorter.item().getCount() == 7, "unmatched diamonds sent to trash: holds " + sorter.item() + ", stopped " + sorter.stopped() + ", in front " + h.getBlockState(pos.east()).getBlock() + ", under " + h.getBlockState(pos.below()).getBlock() + ", t " + h.getTick());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 350)
+    public static void consoleFindsBlockedBeltOneLevelDown(GameTestHelper h) {
+        var motor = line(h);
+        motor.addHook(h.absolutePos(new BlockPos(1, 5, 1)));
+        var inlet = hopper(h, new BlockPos(4, 2, 1), Direction.SOUTH);
+        belt(h, new BlockPos(4, 2, 2), Direction.SOUTH);
+        var low = new BlockPos(4, 1, 3);
+        belt(h, low, Direction.SOUTH);
+        inlet.items().setStackInSlot(0, new ItemStack(Items.BEEF, 3));
+        h.runAfterDelay(280, () -> {
+           var bottom = (LineBeltBlockEntity)h.getBlockEntity(low);
+           boolean alarm = says(motor.report(), "report.autofeeder.downstream", 2);
+           check(bottom.worry() == 2 && alarm, "console missed blocked lower belt");
+           h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void bottlerCanExtractStaleEmpties(GameTestHelper h) {
+        var b = bottler(h, new BlockPos(2, 1, 2), Direction.EAST);
+        h.setBlock(new BlockPos(2, 0, 2), Blocks.REDSTONE_BLOCK); // a floor line only runs with a signal
+        b.empties().setStackInSlot(0, new ItemStack(Items.GLASS_BOTTLE, 3));
+        b.setMode(LineBottlerBlockEntity.Mode.BUCKET);
+        b.tank().fill(water(1000), DO);
+        var port = b.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER, Direction.NORTH).orElseThrow(IllegalStateException::new);
+        var left = port.insertItem(0, new ItemStack(Items.BUCKET), false);
+        h.runAfterDelay(30, () -> {
+            check(left.isEmpty() || !port.extractItem(0, 3, true).isEmpty(), "stale empties slot locks new mode: left " + left + ", empties " + b.empties().getStackInSlot(0) + ", under " + h.getBlockState(new BlockPos(2, 0, 2)).getBlock());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void bottlerRestoresFluidFromBlockDrop(GameTestHelper h) {
+        floor(h);
+        var at = new BlockPos(2, 1, 2);
+        var b = bottler(h, at, Direction.EAST);
+        check(b.tank().fill(water(4000), DO) == 4000, "fill failed");
+        h.getLevel().destroyBlock(h.absolutePos(at), true);
+        h.runAfterDelay(3, () -> {
+            var drops = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(at)).inflate(2));
+            check(drops.size() == 1, "bottler should drop once");
+            var saved = drops.get(0).getItem().getTagElement("BlockEntityTag");
+            check(saved != null && saved.getCompound("Tank").getInt("Amount") == 4000, "lost 4000mB on break");
+            var replaced = bottler(h, at, Direction.EAST);
+            check(net.minecraft.world.item.BlockItem.updateCustomBlockEntityTag(h.getLevel(), h.makeMockPlayer(),
+                    h.absolutePos(at), drops.get(0).getItem()), "placement did not apply the saved tank");
+            check(replaced.tank().getFluidAmount() == 4000 && replaced.tank().getFluid().isFluidEqual(water(1)), "restored wrong fluid");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 150)
+    public static void beltTestPieceClimbsAndKeepsItsData(GameTestHelper h) {
+        liveFloor(h);
+        var entrance = new BlockPos(1, 1, 1);
+        var ramp = entrance.east();
+        belt(h, entrance, Direction.EAST);
+        belt(h, ramp, Direction.EAST);
+        belt(h, ramp.east().above(), Direction.EAST);
+        var box = chest(h, ramp.east(2).above());
+        var player = h.makeMockPlayer();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+        click(h, player, h.absolutePos(ramp));
+        check(((LineBeltBlockEntity) h.getBlockEntity(ramp)).rising(), "stick did not raise belt");
+        var beef = new ItemStack(Items.BEEF, 3);
+        beef.getOrCreateTag().putString("Batch", "sample");
+        player.setItemInHand(InteractionHand.MAIN_HAND, beef);
+        click(h, player, h.absolutePos(entrance));
+        click(h, player, h.absolutePos(entrance));
+        check(beef.getCount() == (player.isCreative() ? 3 : 2), "manual input did not take exactly one");
+        h.setBlock(ramp.above(), Blocks.STONE);
+        h.runAfterDelay(45, () -> {
+            var belt = (LineBeltBlockEntity) h.getBlockEntity(ramp);
+            check(!belt.item().isEmpty() && box.isEmpty(), "blocked incline lost cargo or crossed an obstruction");
+            h.setBlock(ramp.above(), Blocks.AIR);
+        });
+        h.runAfterDelay(95, () -> {
+            check(box.countItem(Items.BEEF) == 1 && ItemStack.isSameItemSameTags(box.getItem(0), beef), "incline lost the sample");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void sorterPrefersAnExactExceptionOverFood(GameTestHelper h) {
+        var pos = new BlockPos(2, 1, 2);
+        h.setBlock(pos, ModRegistry.LINE_SORTER.get());
+        var sorter = (LineSorterBlockEntity) h.getBlockEntity(pos);
+        sorter.cycle(0);
+        sorter.toggle(1, Items.BEEF);
+        sorter.load(sorter.saveWithoutMetadata());
+        check(sorter.wayOf(new ItemStack(Items.BEEF)) == 1, "exception ignored");
+        check(sorter.wayOf(new ItemStack(Items.CARROT)) == 0, "food filter lost on reload");
+        check(sorter.wayOf(new ItemStack(Items.BONE)) == 2, "unmatched item misrouted");
+        sorter.cycle(0);
+        check(sorter.wayOf(new ItemStack(Items.PORKCHOP)) == 0 && sorter.wayOf(new ItemStack(Items.BREAD)) == 2, "meat tag ignored");
+        sorter.cycle(0);
+        check(sorter.wayOf(new ItemStack(Items.LEATHER)) == 0, "leather tag ignored");
+        sorter.cycle(0);
+        check(sorter.wayOf(new ItemStack(Items.BONE)) == 0, "bone tag ignored");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void conveyorWasteRequiresAnExactSample(GameTestHelper h) {
+        var pos = new BlockPos(4, 1, 4);
+        h.setBlock(pos, ModRegistry.TRASH_CAN.get());
+        var can = (TrashCanBlockEntity) h.getBlockEntity(pos);
+        var bone = new ItemStack(Items.BONE);
+        check(can.toggleWaste(bone) == 1, "could not register waste");
+        can.load(can.saveWithoutMetadata());
+        var special = bone.copy();
+        special.getOrCreateTag().putString("Owner", "farm");
+        var from = h.absolutePos(pos.west());
+        check(Conveyor.push(h.getLevel(), from, Direction.EAST, special, true).why() == Conveyor.PROTECTED, "different NBT destroyed");
+        check(Conveyor.push(h.getLevel(), from, Direction.EAST, bone, true).left().isEmpty(), "sample not recognized");
+        check(can.toggleWaste(bone) == -1 && !can.permits(bone), "could not revoke sample");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void bottlerReturnsOldEmptiesToPlayer(GameTestHelper h) {
+        var pos = new BlockPos(2, 1, 2);
+        var machine = bottler(h, pos, Direction.EAST);
+        var player = h.makeMockPlayer();
+        machine.empties().insertItem(0, new ItemStack(Items.GLASS_BOTTLE, 5), false);
+        click(h, player, h.absolutePos(pos));
+        check(player.getInventory().countItem(Items.GLASS_BOTTLE) == 5, "wrong empties were not returned");
+        check(machine.empties().getStackInSlot(0).isEmpty() && machine.acceptsEmpty(new ItemStack(Items.BUCKET)), "wrong mode");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 450)
+    public static void milkerCowWalksAroundTank(GameTestHelper h) {
+        MilkerBlockEntity be = build(h, ModRegistry.MILKER.get());
+        // Directly behind the tank, opposite the deck. The cow must go around, not up.
+        var cow = h.spawn(EntityType.COW, new BlockPos(5, 1, 6));
+        be.input().insertItem(0, new ItemStack(Items.BUCKET), false);
+        h.succeedWhen(() -> check(count(be.output(), Items.MILK_BUCKET) == 1,
+                "cow stuck at " + cow.position() + " on the way to " + be.stand()));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80, batch = "floor38")
+    public static void dryRunUsesSamplesWithoutMovingGoods(GameTestHelper h) {
+        BlockPos p = new BlockPos(2, 1, 3);
+        h.setBlock(p.below(), Blocks.REDSTONE_BLOCK);
+        belt(h, p, Direction.EAST);
+        var start = (LineBeltBlockEntity) h.getBlockEntity(p);
+        h.setBlock(p.east(), ModRegistry.LINE_SORTER.get().defaultBlockState().setValue(LineSorterBlock.FACING, Direction.EAST));
+        var sort = (LineSorterBlockEntity) h.getBlockEntity(p.east());
+        sort.toggle(LineSorterBlockEntity.RIGHT, Items.BEEF);
+        h.setBlock(p.east().south(), ModRegistry.LINE_FRIDGE.get());
+        h.setBlock(p.east(2), ModRegistry.TRASH_CAN.get());
+        ItemStack sample = new ItemStack(Items.BEEF, 4);
+        var ok = LineSurvey.inspect(start, sample);
+        check(ok.route.size() == 3 && ok.faults.isEmpty() && ok.route.contains(h.absolutePos(p.east().south())), "sample went wrong way");
+        var denied = LineSurvey.inspect(start, new ItemStack(Items.DIAMOND));
+        check(denied.faults.containsKey(h.absolutePos(p.east(2))), "bin protection missing");
+        check(sample.getCount() == 4 && start.item().isEmpty() && sort.item().isEmpty()
+                && ((LineFridgeBlockEntity) h.getBlockEntity(p.east().south())).items().getStackInSlot(0).isEmpty(), "dry run committed");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "floor38")
+    public static void stockLimitStopsOnlyNewGrabsAndSurvivesLoad(GameTestHelper h) {
+        var motor = line(h);
+        hopper(h, new BlockPos(4, 1, 1), Direction.SOUTH);
+        var p = new BlockPos(4, 1, 2);
+        h.setBlock(p, ModRegistry.LINE_FRIDGE.get());
+        var fridge = (LineFridgeBlockEntity) h.getBlockEntity(p);
+        fridge.setStockLimit(1);
+        fridge.items().insertItem(0, new ItemStack(Items.APPLE), false);
+        fridge.load(fridge.saveWithoutMetadata());
+        var cows = new java.util.ArrayList<net.minecraft.world.entity.animal.Cow>();
+        for (int x = 1; x <= 3; x++) cows.add(h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(x, 1, 1)));
+        var grab = h.absolutePos(new BlockPos(2, 5, 1));
+        check(motor.addHook(grab) == null && motor.stockReached(), "stock hold missing");
+        check(cows.stream().allMatch(c -> c.isAlive()) && !motor.halted(), "stock hold killed or cut power");
+        fridge.items().extractItem(0, 1, false);
+        check(!motor.stockReached(), "stock hold stuck");
+        check(motor.takeHook() && motor.addHook(grab) == null, "rehang");
+        check(cows.stream().filter(c -> c.isAlive()).count() == 2, "new work did not resume");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80, batch = "floor38")
+    public static void dailyProductionPersistsAndResetsAtDawn(GameTestHelper h) {
+        var log = new ProductionLog();
+        log.today(23999);
+        log.processed();
+        log.produced(new ItemStack(Items.BEEF, 5));
+        log.produced(new ItemStack(Items.BONE, 3));
+        if (BUTCHERCRAFT) log.produced(new ItemStack(butcheryItem("blood_fluid_bottle"), 3));
+        var loaded = new ProductionLog();
+        loaded.load(log.save());
+        loaded.today(23999);
+        var saved = loaded.save();
+        check(saved.getInt("Animals") == 1 && saved.getInt("Meat") == 5
+                && saved.getInt("Blood") == (BUTCHERCRAFT ? 750 : 0), "wrong daily output " + saved);
+        loaded.today(24000);
+        check(loaded.save().getInt("Animals") + loaded.save().getInt("Meat") + loaded.save().getInt("Blood") == 0, "yesterday leaked");
+        h.succeed();
+    }
+
+    private static Item butcheryItem(String path) {
+        return net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("butchercraft", path));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700, batch = "floor38")
+    public static void boardSortsScrapsToMillAndColdStore(GameTestHelper h) {
+        if (!BUTCHERCRAFT) { h.succeed(); return; }
+        liveFloor(h);
+        BlockPos board = new BlockPos(2, 1, 2), sorter = board.east(2), mill = sorter.south(2);
+        h.setBlock(board, ModRegistry.LINE_BENCH.get().defaultBlockState().setValue(LineBenchBlock.FACING, Direction.EAST));
+        var bench = (LineBenchBlockEntity) h.getBlockEntity(board);
+        bench.addTool(new ItemStack(butcheryItem("gut_knife")));
+        belt(h, board.west(), Direction.EAST);
+        belt(h, board.east(), Direction.EAST);
+        h.setBlock(sorter, ModRegistry.LINE_SORTER.get().defaultBlockState().setValue(LineSorterBlock.FACING, Direction.EAST));
+        ((LineSorterBlockEntity) h.getBlockEntity(sorter)).toggle(LineSorterBlockEntity.RIGHT, butcheryItem("beef_scraps"));
+        var other = chest(h, sorter.east());
+        belt(h, sorter.south(), Direction.SOUTH);
+        h.setBlock(mill, ModRegistry.LINE_GRINDER.get().defaultBlockState().setValue(LineGrinderBlock.FACING, Direction.SOUTH));
+        var grinder = (LineGrinderBlockEntity) h.getBlockEntity(mill);
+        grinder.addHead(new ItemStack(butcheryItem("grinder_tip")));
+        belt(h, mill.south(), Direction.SOUTH);
+        h.setBlock(mill.south(2), ModRegistry.LINE_FRIDGE.get());
+        var cold = (LineFridgeBlockEntity) h.getBlockEntity(mill.south(2));
+        var first = (LineBeltBlockEntity) h.getBlockEntity(board.west());
+        var heads = new ItemStack(butcheryItem("cow_head_item"), 2);
+        var survey = LineSurvey.inspect(first, heads);
+        check(survey.faults.isEmpty() && survey.uncertain && bench.working().isEmpty(), "recipe preview changed machine " + survey.faults);
+        check(first.take(heads, Direction.UP), "test input");
+        h.runAfterDelay(620, () -> {
+            int ground = count(cold.items(), butcheryItem("ground_beef"));
+            check(first.item().isEmpty() && bench.tool(0).getDamageValue() == 2, "partial batch lost");
+            check(ground >= 16 && ground <= 32 && ground == 2 * grinder.saveWithoutMetadata().getInt("Done"), "wrong ground beef: " + ground + " " + grinder.describe());
+            check(inside(other).getOrDefault("butchercraft:horn", 0) == 4 && nothingOnTheFloor(h), "lost byproducts: " + inside(other));
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 250, batch = "floor38")
+    public static void grinderRetainsOutputAcrossBrokenLine(GameTestHelper h) {
+        if (!BUTCHERCRAFT) { h.succeed(); return; }
+        liveFloor(h);
+        BlockPos p = new BlockPos(4, 1, 4);
+        h.setBlock(p, ModRegistry.LINE_GRINDER.get().defaultBlockState().setValue(LineGrinderBlock.FACING, Direction.EAST));
+        var machine = (LineGrinderBlockEntity) h.getBlockEntity(p);
+        machine.addHead(new ItemStack(butcheryItem("grinder_tip")));
+        var src = h.absolutePos(p.west());
+        var sample = new ItemStack(butcheryItem("beef_scraps"), 34);
+        check(Conveyor.send(h.getLevel(), src, Direction.EAST, sample, true, true).left().getCount() == 2, "capacity");
+        check(Conveyor.push(h.getLevel(), src, Direction.EAST, sample.copyWithCount(1), true).left().isEmpty(), "intake");
+        h.runAfterDelay(90, () -> {
+            check(machine.worry() > 0 && nothingOnTheFloor(h), "ground meat dropped at a broken outlet");
+            machine.load(machine.saveWithoutMetadata());
+            belt(h, p.east(), Direction.EAST);
+            chest(h, p.east(2));
+        });
+        h.runAfterDelay(180, () -> {
+            check(inside((net.minecraft.world.Container) h.getBlockEntity(p.east(2))).getOrDefault("butchercraft:ground_beef", 0) == 2
+                    && machine.worry() == 0, "wrong output after reconnection");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "floor38")
+    public static void inspectionFindsACycleWithoutCreatingItems(GameTestHelper h) {
+        var p = new BlockPos(2, 1, 2);
+        h.setBlock(p.below(), Blocks.REDSTONE_BLOCK);
+        belt(h, p, Direction.EAST);
+        belt(h, p.east(), Direction.SOUTH);
+        belt(h, p.east().south(), Direction.WEST);
+        belt(h, p.south(), Direction.NORTH);
+        var route = LineSurvey.inspect(h.getBlockEntity(p), new ItemStack(Items.APPLE));
+        check(route.faults.size() == 1 && route.route.size() == 4, "loop not diagnosed: " + route.faults);
+        check(everything(h).isEmpty(), "diagnostics created an item");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "floor38")
+    public static void inactiveSorterBranchDoesNotControlStock(GameTestHelper h) {
+        var motor = line(h);
+        var p = new BlockPos(4, 1, 1);
+        h.setBlock(p, ModRegistry.LINE_SORTER.get().defaultBlockState().setValue(LineSorterBlock.FACING, Direction.EAST));
+        var sorter = (LineSorterBlockEntity) h.getBlockEntity(p);
+        h.setBlock(p.south(), ModRegistry.LINE_FRIDGE.get());
+        var fridge = (LineFridgeBlockEntity) h.getBlockEntity(p.south());
+        fridge.setStockLimit(1);
+        fridge.items().insertItem(0, new ItemStack(Items.APPLE), false);
+        motor.stations();
+        check(!motor.stockReached(), "unused outlet stopped the whole line");
+        sorter.cycle(LineSorterBlockEntity.RIGHT);
+        check(motor.stockReached(), "connected food outlet ignored");
+        fridge.setStockLimit(0);
+        check(!motor.stockReached(), "off switch ignored");
+        h.succeed();
     }
 }

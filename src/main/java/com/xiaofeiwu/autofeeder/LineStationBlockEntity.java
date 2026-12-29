@@ -52,6 +52,13 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
     private int workTicks;
     /** The grabber: how far down its claw went for the last animal. */
     private float reach;
+    float gripX, gripZ;
+
+    void grip(int ticks, float down, float x, float z) {
+        gripX = x;
+        gripZ = z;
+        work(ticks, down);
+    }
     private List<ItemStack> buffer = List.of();
     private boolean clientBlocked;
     // A receipt is only an animation, never an inventory or a second transfer.
@@ -60,7 +67,7 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
     private int distance;
     private ItemStack sample = ItemStack.EMPTY;
     private FluidStack stream = FluidStack.EMPTY;
-    private BlockPos openedChest;
+
 
     public boolean blocked() {
         return clientBlocked || !buffer.isEmpty();
@@ -77,22 +84,12 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
 
     void serverTick() {
         long now = level.getGameTime();
-        if (openedChest != null && now - sentAt >= FALL_TICKS + 2) closeChest();
         if (!buffer.isEmpty() && (now + worldPosition.asLong()) % 10 == 0) {
             LineMotorBlockEntity.deliver(this, buffer);
         }
     }
 
-    private void closeChest() {
-        if (openedChest != null && level.getBlockEntity(openedChest) instanceof ChestBlockEntity chest
-                && ChestBlockEntity.getOpenCount(level, openedChest) == 0) {
-            level.blockEvent(openedChest, chest.getBlockState().getBlock(), 1, 0);
-        }
-        openedChest = null;
-    }
-
     void releaseOutput() {
-        closeChest();
         for (ItemStack stack : buffer) {
             Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5, stack);
         }
@@ -103,14 +100,12 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
         BlockPos at = target.getBlockPos();
         long now = level.getGameTime();
         if (now != sentAt) {
-            if (openedChest != null && !openedChest.equals(at)) closeChest();
             sentAt = now;
             distance = worldPosition.getY() - at.getY();
             sample = ItemStack.EMPTY;
             stream = FluidStack.EMPTY;
             if (target instanceof ChestBlockEntity) {
-                openedChest = at;
-                level.blockEvent(at, target.getBlockState().getBlock(), 1, 1);
+                LineTransfer.open((net.minecraft.server.level.ServerLevel) level, at, FALL_TICKS + 2);
             } else if (target instanceof TrashCanBlockEntity can) {
                 can.openForDelivery(FALL_TICKS + 2);
             } else if (target instanceof LineHopperBlockEntity hopper) {
@@ -118,6 +113,7 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
             }
         }
         if (!fluid.isEmpty() && stream.isEmpty()) {
+            FactorySounds.play(level, at, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY, 0.38F, 0.83F, 10);
             stream = fluid.copy();
         } else if (!item.isEmpty() && sample.isEmpty()) {
             sample = new ItemStack(item.getItem());
@@ -203,7 +199,7 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
                     ItemStack got = box.extractItem(i, room, false);
                     if (!got.isEmpty()) {
                         tool.insertItem(0, got, false);
-                        level.playSound(null, worldPosition, net.minecraft.sounds.SoundEvents.ITEM_FRAME_ADD_ITEM, net.minecraft.sounds.SoundSource.BLOCKS, 0.7F, 1.2F);
+                        FactorySounds.play(level, worldPosition, net.minecraft.sounds.SoundEvents.ITEM_FRAME_ADD_ITEM, 0.7F, 1.2F, 7);
                         break;
                     }
                 }
@@ -307,6 +303,8 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
         tag.putLong("WorkStart", workStart);
         tag.putInt("WorkTicks", workTicks);
         tag.putFloat("Reach", reach);
+        tag.putFloat("GripX", gripX);
+        tag.putFloat("GripZ", gripZ);
     }
 
     @Override
@@ -336,6 +334,8 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
         workStart = tag.getLong("WorkStart");
         workTicks = tag.getInt("WorkTicks");
         reach = tag.getFloat("Reach");
+        gripX = tag.getFloat("GripX");
+        gripZ = tag.getFloat("GripZ");
     }
 
     @Override
@@ -359,7 +359,7 @@ public class LineStationBlockEntity extends BlockEntity implements InfoSource {
 
     @Override
     public AABB getRenderBoundingBox() {
-        return new AABB(worldPosition).inflate(1, 8, 1);
+        return new AABB(worldPosition).inflate(2.5, 8, 2.5);
     }
 
     @Override

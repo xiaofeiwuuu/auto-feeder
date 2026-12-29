@@ -29,6 +29,11 @@ public class LineFridgeRenderer implements BlockEntityRenderer<LineFridgeBlockEn
         LineBeltRenderer.turn(pose, fridge.facing());
         int front = LevelRenderer.getLightColor(fridge.getLevel(), fridge.getBlockPos().relative(fridge.facing()));
         float open = fridge.door(partialTick);
+        var intake = (fridge.receiving() ? Blocks.SEA_LANTERN : Blocks.CYAN_TERRACOTTA).defaultBlockState();
+        for (double x : new double[]{-0.005, 0.995}) {
+            LineRenderer.box(pose, buffers, SEAL, x, .37, .22, x + .01, .64, .78, light);
+            LineRenderer.box(pose, buffers, intake, x - .002, .54, .28, x + .012, .59, .72, fridge.receiving() ? 0xF000F0 : light);
+        }
         if (open > 0.02F) {
             List<ItemStack> kinds = fridge.shown();
             for (int i = 0; i < kinds.size(); i++) {
@@ -41,10 +46,15 @@ public class LineFridgeRenderer implements BlockEntityRenderer<LineFridgeBlockEn
             }
         }
         pose.translate(0.4 / 16, 0, 0.5 / 16); // the hinge
-        pose.mulPose(Axis.YP.rotationDegrees(-105 * open));
+        pose.mulPose(Axis.YP.rotationDegrees(96 * open));
         LineRenderer.box(pose, buffers, DOOR, 0, 0.5 / 16, -0.5 / 16, 15.2 / 16, 15.5 / 16, 0.3 / 16, front);
         LineRenderer.box(pose, buffers, SEAL, 0.5 / 16, 1.0 / 16, 0.3 / 16, 14.7 / 16, 15.0 / 16, 0.6 / 16, front);
         LineRenderer.box(pose, buffers, HANDLE, 12.6 / 16, 5.0 / 16, -1.2 / 16, 13.6 / 16, 11.0 / 16, -0.5 / 16, front);
+        LineRenderer.box(pose, buffers, intake, .12, .68, -.04, .33, .72, -.03, fridge.receiving() ? 0xF000F0 : front);
+        if (fridge.stockLimit() > 0) {
+            var mark = (fridge.atLimit() ? Blocks.YELLOW_CONCRETE : Blocks.CYAN_CONCRETE).defaultBlockState();
+            LineRenderer.box(pose, buffers, mark, .66, .82, -.048, .72, .88, -.032, 0xF000F0);
+        }
         int lit = fridge.used() == 0 ? 0 : 1 + fridge.used() * 4 / LineFridgeBlockEntity.SLOTS;
         for (int i = 0; i < 5; i++) { // five lamps along the top of the door: green, the last one red when the store is full
             BlockState lamp = (i >= lit ? Blocks.GRAY_CONCRETE : i == 4 ? Blocks.RED_CONCRETE : Blocks.LIME_CONCRETE).defaultBlockState();

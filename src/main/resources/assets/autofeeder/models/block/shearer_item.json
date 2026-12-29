@@ -1,6 +1,7 @@
 {
  "ambientocclusion": false,
  "textures": {
+  "tone_farm_green":"autofeeder:block/farm_green","tone_nest_brass":"autofeeder:block/nest_brass","tone_nest_dark":"autofeeder:block/nest_dark",
   "brass": "autofeeder:block/nest_brass",
   "dark": "autofeeder:block/nest_dark",
   "deck": "autofeeder:block/farm_deck",
@@ -5288,7 +5289,12 @@
      ]
     }
    }
-  }
+  },
+  {"from":[13.256,0.291,23.28],"to":[17.344,2.189,23.43],"faces":{"north":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_dark","uv":[0,0,16,16]}}},
+  {"from":[13.439,0.437,23.42],"to":[17.162,2.043,23.53],"faces":{"north":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"east":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"south":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"west":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"up":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"down":{"texture":"#tone_farm_green","uv":[0,0,16,16]}}},
+  {"from":[15.125,0.561,23.52],"to":[15.475,1.415,23.65],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}},
+  {"from":[14.439,1.255,23.52],"to":[15.132,1.693,23.65],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}},
+  {"from":[15.461,1.474,23.52],"to":[16.161,1.904,23.65],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}}
  ],
  "display": {
   "gui": {

@@ -129,6 +129,7 @@ public final class ModRegistry {
             () -> new BlockItem(LINE_FRIDGE.get(), new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineFridgeBlockEntity>> LINE_FRIDGE_BE = BLOCK_ENTITIES.register("line_fridge",
             () -> BlockEntityType.Builder.of(LineFridgeBlockEntity::new, LINE_FRIDGE.get()).build(null));
+    public static final RegistryObject<Item> LINE_WRENCH = ITEMS.register("line_wrench", LineWrench::new);
     public static final RegistryObject<Item> LINE_HOOK = ITEMS.register("line_hook", () -> new Item(new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineMotorBlockEntity>> LINE_MOTOR_BE = BLOCK_ENTITIES.register("line_motor",
             () -> BlockEntityType.Builder.of(LineMotorBlockEntity::new, LINE_MOTOR.get()).build(null));
@@ -265,6 +266,7 @@ public final class ModRegistry {
             event.accept(LINE_BLADE_ITEM);
             event.accept(LINE_ARM_ITEM);
             event.accept(LINE_HOOK);
+            event.accept(LINE_WRENCH);
             event.accept(LINE_CONSOLE_ITEM);
             event.accept(LINE_TANK_ITEM);
             event.accept(LINE_BENCH_ITEM);

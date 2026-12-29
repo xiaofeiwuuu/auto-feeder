@@ -35,6 +35,13 @@ import java.util.List;
  * known to fit in its output slot, and from there it goes out of the front, onto a belt or into a container.
  */
 public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, Conveyor {
+    private final LineTransfer transfer = new LineTransfer();
+
+    @Override
+    public LineTransfer transfer() {
+        return transfer;
+    }
+
 
     public enum Mode {
         BOTTLE(250), BUCKET(FluidType.BUCKET_VOLUME), DYE(250);
@@ -76,6 +83,7 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
     };
     private Mode mode = Mode.BOTTLE;
     private int state;
+    private FluidStack lastDose = FluidStack.EMPTY;
     private long filledAt = -100;
     private long stuckSince = -1;
     private int why;
@@ -132,6 +140,19 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
         return mode;
     }
 
+    boolean wrongContainer() {
+        ItemStack current = empties.getStackInSlot(0);
+        return !current.isEmpty() && !current.is(container(mode));
+    }
+
+    boolean acceptsEmpty(ItemStack stack) {
+        return !stack.isEmpty() && stack.is(container(mode));
+    }
+
+    FluidStack lastDose() {
+        return lastDose;
+    }
+
     public void nextMode() {
         mode = Mode.values()[(mode.ordinal() + 1) % Mode.values().length];
         state = IDLE;
@@ -180,10 +201,12 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
 
     void serverTick() {
         long now = level.getGameTime();
+        if (now - filledAt == 8 && mode == Mode.BOTTLE)
+            FactorySounds.play(level, worldPosition, net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_HIT, 0.26F, 1.32F, 9);
         if ((now + worldPosition.asLong()) % 10 != 0) {
             return;
         }
-        boolean off = level.hasNeighborSignal(worldPosition);
+        boolean off = !FloorPower.runs(level, worldPosition);
         if (off != stopped) {
             stopped = off;
             sync();
@@ -207,10 +230,10 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
             if (wanted != Items.AIR) {
                 empties.extractItem(0, 1, false);
             }
-            tank.drain(mode.amount, IFluidHandler.FluidAction.EXECUTE);
+            lastDose = tank.drain(mode.amount, IFluidHandler.FluidAction.EXECUTE);
             output.insertItem(0, made, false);
             filledAt = now;
-            level.playSound(null, worldPosition, mode == Mode.BUCKET ? net.minecraft.sounds.SoundEvents.BUCKET_FILL : net.minecraft.sounds.SoundEvents.BOTTLE_FILL, net.minecraft.sounds.SoundSource.BLOCKS, 0.5F, 1F);
+            FactorySounds.play(level, worldPosition, mode == Mode.BUCKET ? net.minecraft.sounds.SoundEvents.BUCKET_FILL : net.minecraft.sounds.SoundEvents.BOTTLE_FILL, 0.5F, 1F, 7);
             sync();
         }
         if (next != state) {
@@ -250,7 +273,7 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
 
     @Override
     public List<BlockPos> outlets() {
-        return List.of(worldPosition.relative(facing()));
+        return List.of(Conveyor.target(level, worldPosition, facing(), true));
     }
 
     @Override
@@ -285,7 +308,9 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
         if (!ready.isEmpty()) {
             lines.add(Component.translatable("info.autofeeder.bottler.ready", ready.getHoverName(), ready.getCount()).withStyle(ChatFormatting.GRAY));
         }
-        if (state != IDLE) {
+        if (wrongContainer()) {
+            lines.add(Component.translatable("info.autofeeder.bottler.swap").withStyle(ChatFormatting.YELLOW));
+        } else if (state != IDLE) {
             lines.add(Component.translatable("info.autofeeder.bottler.state." + state).withStyle(state == NO_FLUID ? ChatFormatting.GRAY : ChatFormatting.RED));
         }
         lines.add(Component.translatable("info.autofeeder.bottler.hint").withStyle(ChatFormatting.DARK_GRAY));
@@ -302,7 +327,7 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
-        tag.put("Tank", tank.writeToNBT(new CompoundTag()));
+        if (!tank.isEmpty()) tag.put("Tank", tank.writeToNBT(new CompoundTag()));
         tag.put("Empties", empties.serializeNBT());
         tag.put("Output", output.serializeNBT());
         tag.putInt("Mode", mode.ordinal());
@@ -318,7 +343,10 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
-        tank.readFromNBT(tag.getCompound("Tank"));
+        transfer.read(tag);
+        if (tag.contains("Tank")) tank.readFromNBT(tag.getCompound("Tank"));
+        else tank.setFluid(FluidStack.EMPTY);
+        lastDose = tag.contains("Dose") ? FluidStack.loadFluidStackFromNBT(tag.getCompound("Dose")) : FluidStack.EMPTY;
         CompoundTag saved = tag.getCompound("Empties");
         saved.putInt("Size", 1);
         empties.deserializeNBT(saved);
@@ -335,7 +363,9 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
 
     @Override
     public @NotNull CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        CompoundTag tag = saveWithoutMetadata();
+        if (!lastDose.isEmpty() && filling(0) < 1) tag.put("Dose", lastDose.writeToNBT(new CompoundTag()));
+        return transfer.update(tag, level);
     }
 
     @Override
@@ -363,12 +393,13 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
 
         @Override
         public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-            return in ? empties.insertItem(0, stack, simulate) : stack;
+            return in && acceptsEmpty(stack) ? empties.insertItem(0, stack, simulate) : stack;
         }
 
         @Override
         public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return in ? ItemStack.EMPTY : output.extractItem(0, amount, simulate);
+            if (in) return wrongContainer() ? empties.extractItem(0, amount, simulate) : ItemStack.EMPTY;
+            return output.extractItem(0, amount, simulate);
         }
 
         @Override
@@ -378,7 +409,7 @@ public class LineBottlerBlockEntity extends BlockEntity implements InfoSource, C
 
         @Override
         public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-            return in && empties.isItemValid(0, stack);
+            return in && acceptsEmpty(stack);
         }
     }
 

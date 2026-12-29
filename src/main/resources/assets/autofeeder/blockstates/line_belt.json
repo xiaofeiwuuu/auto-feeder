@@ -44,6 +44,21 @@
   "facing=west,shape=right": {
    "model": "autofeeder:block/line_belt_right",
    "y": 270
+  },
+  "facing=north,shape=rising": {
+   "model": "autofeeder:block/line_belt_rising"
+  },
+  "facing=east,shape=rising": {
+   "model": "autofeeder:block/line_belt_rising",
+   "y": 90
+  },
+  "facing=south,shape=rising": {
+   "model": "autofeeder:block/line_belt_rising",
+   "y": 180
+  },
+  "facing=west,shape=rising": {
+   "model": "autofeeder:block/line_belt_rising",
+   "y": 270
   }
  }
 }

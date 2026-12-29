@@ -33,7 +33,12 @@ public class JadeCompat implements IWailaPlugin {
             // Not accessor.getBlockEntity(): only one cell of the machine has one, and all of them should answer.
             InfoSource source = MachineHud.sourceAt(accessor.getLevel(), accessor.getPosition());
             if (source != null) {
-                source.describe().forEach(tooltip::add);
+                boolean sneaking = accessor.getPlayer().isShiftKeyDown();
+                for (net.minecraft.network.chat.Component line : source.describe()) {
+                    if (sneaking || !MachineHud.isHint(line)) { // how-to-use lines only while sneaking, as in our own panel
+                        tooltip.add(line);
+                    }
+                }
             }
         }
 

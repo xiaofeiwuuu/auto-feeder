@@ -37,7 +37,7 @@ import java.util.List;
  * scraps become ground meat, with the extruder tip ground meat and a casing become a string of sausages, and with both
  * the scraps go all the way. It takes what it can use from the box above and puts what is finished into the box below.
  */
-public class LineGrinderBlockEntity extends BlockEntity implements InfoSource {
+public class LineGrinderBlockEntity extends LineProcessor implements InfoSource {
 
     public static final int HEADS = 2;
     /** Ticks a turn of the crank takes; a recipe says how many turns it wants. */
@@ -241,7 +241,7 @@ public class LineGrinderBlockEntity extends BlockEntity implements InfoSource {
             if (t >= duration) {
                 finish();
             } else if (t % TURN == 0) {
-                level.playSound(null, worldPosition, SoundEvents.GRINDSTONE_USE, SoundSource.BLOCKS, 0.25F, 0.7F + level.random.nextFloat() * 0.2F);
+                FactorySounds.play(level, worldPosition, SoundEvents.GRINDSTONE_USE, 0.25F, 0.7F + level.random.nextFloat() * 0.2F, 7);
             }
         } else {
             boolean any = false;
@@ -358,30 +358,12 @@ public class LineGrinderBlockEntity extends BlockEntity implements InfoSource {
     }
 
     private boolean push() {
-        if (out.isEmpty()) {
-            return true;
-        }
-        BlockEntity below = level.getBlockEntity(worldPosition.below());
-        IItemHandler into = below == null ? null : below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
-        List<ItemStack> left = new ArrayList<>();
-        for (ItemStack stack : out) {
-            if (into == null) {
-                Block.popResourceFromFace(level, worldPosition, getBlockState().getValue(LineGrinderBlock.FACING), stack);
-            } else {
-                ItemStack rest = ItemHandlerHelper.insertItemStacked(into, stack, false);
-                if (!rest.isEmpty()) {
-                    left.add(rest);
-                }
-            }
-        }
-        boolean changed = left.size() != out.size();
-        out.clear();
-        out.addAll(left);
-        if (changed) {
-            setChanged();
-        }
-        return out.isEmpty();
+        return dispatch(out);
     }
+
+    @Override boolean acceptsMaterial(ItemStack sample) { return isCasing(sample) ? stuffs() : canGrind(sample); }
+    @Override int capacity(ItemStack sample) { return room(sample); }
+    @Override void startBatch(ItemStack stack) { take(stack); }
 
     public void dropEverything() {
         List<ItemStack> all = new ArrayList<>(heads);
@@ -481,7 +463,7 @@ public class LineGrinderBlockEntity extends BlockEntity implements InfoSource {
     public @NotNull CompoundTag getUpdateTag() {
         CompoundTag tag = saveWithoutMetadata();
         tag.remove("Out");
-        return tag;
+        return transfer().update(tag, level);
     }
 
     @Nullable

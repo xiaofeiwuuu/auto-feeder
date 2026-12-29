@@ -30,10 +30,10 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
         int x = leftPos, y = topPos;
         g.fill(x, y, x + imageWidth, y + imageHeight, 0xFF000000);
         g.fill(x + 1, y + 1, x + imageWidth - 1, y + imageHeight - 1, 0xFFC6C6C6);
-        g.fill(x + 4, y + 15, x + imageWidth - 4, y + 127, 0xFFB4C8D6); // the cold part
+        g.fill(x + 4, y + 15, x + imageWidth - 4, y + 127, 0xFF91B5C6); // the cold part
         for (Slot slot : menu.slots) {
             g.fill(x + slot.x - 1, y + slot.y - 1, x + slot.x + 17, y + slot.y + 17, 0xFF373737);
-            g.fill(x + slot.x, y + slot.y, x + slot.x + 16, y + slot.y + 16, 0xFF8B8B8B);
+            g.fill(x + slot.x, y + slot.y, x + slot.x + 16, y + slot.y + 16, slot.y < 128 ? 0xFF819BA7 : 0xFF8B8B8B);
         }
     }
 
@@ -46,6 +46,18 @@ public class FridgeScreen extends AbstractContainerScreen<FridgeMenu> {
         g.drawString(font, title, titleLabelX, titleLabelY, 0xFF404040, false);
         Component load = Component.translatable("gui.autofeeder.fridge_load", used, LineFridgeBlockEntity.SLOTS);
         g.drawString(font, load, imageWidth - 8 - font.width(load), titleLabelY, used >= LineFridgeBlockEntity.SLOTS ? 0xFF7A3030 : 0xFF404040, false);
+        int limit = menu.stockLimit();
+        if (limit > 0) {
+            int mark = 7 + limit * 162 / LineFridgeBlockEntity.SLOTS;
+            g.fill(7, 125, 169, 127, 0xFF455861);
+            g.fill(7, 125, 7 + used * 162 / LineFridgeBlockEntity.SLOTS, 127, 0xFF76E2D3);
+            g.fill(mark - 1, 124, mark + 1, 128, 0xFFFFCB4B);
+        }
+        Component food = limit == 0 ? Component.translatable("gui.autofeeder.fridge_food")
+                : Component.translatable(used >= limit ? "gui.autofeeder.hold" : "gui.autofeeder.limit", limit);
+        if (font.width(food) + font.width(playerInventoryTitle) < imageWidth - 20) {
+            g.drawString(font, food, imageWidth - 8 - font.width(food), inventoryLabelY, 0xFF245363, false);
+        }
         g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xFF404040, false);
     }
 }

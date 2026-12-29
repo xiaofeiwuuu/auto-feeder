@@ -131,6 +131,8 @@ public class LineSorterBlock extends BaseEntityBlock {
             player.displayClientMessage(Component.translatable("message.autofeeder.conveyor.turned", Component.translatable("direction.autofeeder." + front.getName())), true);
         } else if (!sorter.item().isEmpty()) {
             ItemHandlerHelper.giveItemToPlayer(player, sorter.removeItem());
+        } else if (hit.getDirection() == Direction.UP && player.mayBuild()) {
+            player.displayClientMessage(Component.translatable("info.autofeeder.sorter.category", sideName, sorter.cycle(side).label()), true);
         } else {
             player.displayClientMessage(Component.translatable("message.autofeeder.sorter.how"), true);
         }

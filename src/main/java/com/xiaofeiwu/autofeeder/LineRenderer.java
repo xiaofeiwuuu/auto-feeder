@@ -62,6 +62,15 @@ public class LineRenderer implements BlockEntityRenderer<LineMotorBlockEntity> {
         BlockPos origin = motor.getBlockPos();
         Direction[] heading = new Direction[1];
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        if (origin.closerToCenterThan(camera, 24)) {
+            float phase = motor.moved(partialTick);
+            for (int side : new int[]{-1, 1}) {
+                pose.pushPose();
+                pose.translate(0.5, 0.65, 0.5 + side * 0.391);
+                wheel(pose, buffers, phase * phase * (3 - 2 * phase) * 360, 0.137F, packedLight);
+                pose.popPose();
+            }
+        }
         for (LineMotorBlockEntity.Hook hook : motor.hooks()) {
             Vec3 at = motor.place(hook, partialTick, heading);
             if (at == null || camera.distanceToSqr(at) > FAR * FAR) {
@@ -245,6 +254,21 @@ public class LineRenderer implements BlockEntityRenderer<LineMotorBlockEntity> {
         for (int i = 3; i >= 0; i--) { // and the back of it
             out.vertex(m, v[i][0], v[i][1], v[i][2]).color(r, g, 1F, a).endVertex();
         }
+    }
+
+    /** Six-toothed hub with one amber index tooth, in the local XY plane. */
+    static void wheel(PoseStack pose, MultiBufferSource buffers, float angle, float radius, int light) {
+        pose.pushPose();
+        pose.mulPose(Axis.ZP.rotationDegrees(angle));
+        pose.scale(radius, radius, radius);
+        box(pose, buffers, Blocks.POLISHED_DEEPSLATE.defaultBlockState(), -0.61, -0.61, -0.17, 0.61, 0.61, 0.17, light);
+        box(pose, buffers, Blocks.IRON_BLOCK.defaultBlockState(), -0.23, -0.23, -0.3, 0.23, 0.23, 0.3, light);
+        for (int tooth = 0; tooth < 6; tooth++) {
+            box(pose, buffers, (tooth == 0 ? Blocks.YELLOW_CONCRETE : Blocks.LIGHT_GRAY_CONCRETE).defaultBlockState(),
+                    -0.21, 0.46, -0.15, 0.21, 1, 0.15, light);
+            pose.mulPose(Axis.ZP.rotationDegrees(60));
+        }
+        pose.popPose();
     }
 
     static void box(PoseStack pose, MultiBufferSource buffers, BlockState block, double x0, double y0, double z0, double x1, double y1, double z1, int light) {

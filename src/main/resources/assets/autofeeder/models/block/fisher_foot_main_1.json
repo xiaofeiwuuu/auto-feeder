@@ -1,6 +1,7 @@
 {
   "ambientocclusion": false,
   "textures": {
+  "tone_farm_green":"autofeeder:block/farm_green","tone_nest_brass":"autofeeder:block/nest_brass","tone_nest_dark":"autofeeder:block/nest_dark",
     "brass": "autofeeder:block/nest_brass",
     "hose": "autofeeder:block/farm_hose",
     "steel": "autofeeder:block/farm_steel",
@@ -12,6 +13,11 @@
     {"from":[5.8,0,9.7],"to":[6.8,2.85,13.3],"faces":{"north":{"texture":"#steel","uv":[5.8,13.15,6.8,16]},"south":{"texture":"#steel","uv":[5.8,13.15,6.8,16]},"west":{"texture":"#steel","uv":[9.7,13.15,13.3,16]},"east":{"texture":"#steel","uv":[9.7,13.15,13.3,16]},"down":{"texture":"#steel","uv":[5.8,9.7,6.8,13.3]}}},
     {"from":[5.6,2.85,9.5],"to":[7.0,3.4,13.5],"faces":{"north":{"texture":"#brass","uv":[5.6,12.6,7.0,13.15]},"south":{"texture":"#brass","uv":[5.6,12.6,7.0,13.15]},"west":{"texture":"#brass","uv":[9.5,12.6,13.5,13.15]},"east":{"texture":"#brass","uv":[9.5,12.6,13.5,13.15]},"up":{"texture":"#brass","uv":[5.6,9.5,7.0,13.5]},"down":{"texture":"#brass","uv":[5.6,9.5,7.0,13.5]}}},
     {"from":[9.2,0,9.7],"to":[10.2,2.85,13.3],"faces":{"north":{"texture":"#steel","uv":[9.2,13.15,10.2,16]},"south":{"texture":"#steel","uv":[9.2,13.15,10.2,16]},"west":{"texture":"#steel","uv":[9.7,13.15,13.3,16]},"east":{"texture":"#steel","uv":[9.7,13.15,13.3,16]},"down":{"texture":"#steel","uv":[9.2,9.7,10.2,13.3]}}},
-    {"from":[9.0,2.85,9.5],"to":[10.4,3.4,13.5],"faces":{"north":{"texture":"#brass","uv":[9.0,12.6,10.4,13.15]},"south":{"texture":"#brass","uv":[9.0,12.6,10.4,13.15]},"west":{"texture":"#brass","uv":[9.5,12.6,13.5,13.15]},"east":{"texture":"#brass","uv":[9.5,12.6,13.5,13.15]},"up":{"texture":"#brass","uv":[9.0,9.5,10.4,13.5]},"down":{"texture":"#brass","uv":[9.0,9.5,10.4,13.5]}}}
+    {"from":[9.0,2.85,9.5],"to":[10.4,3.4,13.5],"faces":{"north":{"texture":"#brass","uv":[9.0,12.6,10.4,13.15]},"south":{"texture":"#brass","uv":[9.0,12.6,10.4,13.15]},"west":{"texture":"#brass","uv":[9.5,12.6,13.5,13.15]},"east":{"texture":"#brass","uv":[9.5,12.6,13.5,13.15]},"up":{"texture":"#brass","uv":[9.0,9.5,10.4,13.5]},"down":{"texture":"#brass","uv":[9.0,9.5,10.4,13.5]}}},
+  {"from":[5.868,1.163,15.74],"to":[9.732,2.957,15.89],"faces":{"north":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_dark","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_dark","uv":[0,0,16,16]}}},
+  {"from":[6.04,1.301,15.88],"to":[9.559,2.819,15.99],"faces":{"north":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"east":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"south":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"west":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"up":{"texture":"#tone_farm_green","uv":[0,0,16,16]},"down":{"texture":"#tone_farm_green","uv":[0,0,16,16]}}},
+  {"from":[7.634,1.418,15.98],"to":[7.966,2.226,16.11],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}},
+  {"from":[6.986,2.074,15.98],"to":[7.641,2.488,16.11],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}},
+  {"from":[7.952,2.281,15.98],"to":[8.614,2.688,16.11],"faces":{"north":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"east":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"south":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"west":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"up":{"texture":"#tone_nest_brass","uv":[0,0,16,16]},"down":{"texture":"#tone_nest_brass","uv":[0,0,16,16]}}}
   ]
 }

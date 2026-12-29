@@ -27,8 +27,15 @@ import java.util.List;
  * own way of dealing with that (hold, drop or stop the line) does the rest.
  */
 public class LineHopperBlockEntity extends BlockEntity implements InfoSource, Conveyor {
+    private final LineTransfer transfer = new LineTransfer();
 
-    public static final int SLOTS = 4;
+    @Override
+    public LineTransfer transfer() {
+        return transfer;
+    }
+
+
+    public static final int SLOTS = 10;
     /** Ticks between two piles out of the spout. */
     private static final int PACE = 4;
 
@@ -40,6 +47,10 @@ public class LineHopperBlockEntity extends BlockEntity implements InfoSource, Co
     };
     /** What an arm has let go of is still in the air until then: it is neither shown nor sent on before. */
     private long holdUntil;
+    float bounce(float partial) {
+        float t = (level.getGameTime() - holdUntil + partial) / 5F;
+        return holdUntil == 0 || t <= 0 || t >= 1 ? 0 : net.minecraft.util.Mth.sin(t * net.minecraft.util.Mth.PI) * (1 - t) * 0.13F;
+    }
     private long stuckSince = -1;
     private int why;
     private boolean stopped;
@@ -101,12 +112,12 @@ public class LineHopperBlockEntity extends BlockEntity implements InfoSource, Co
         if ((now + worldPosition.asLong()) % PACE != 0) {
             return;
         }
-        boolean off = level.hasNeighborSignal(worldPosition);
+        boolean off = !FloorPower.runs(level, worldPosition);
         if (off != stopped) {
             stopped = off;
             sync();
         }
-        if (stopped || now < holdUntil) {
+        if (stopped || now < holdUntil + 4) {
             return;
         }
         for (int slot = 0; slot < SLOTS; slot++) {
@@ -215,6 +226,7 @@ public class LineHopperBlockEntity extends BlockEntity implements InfoSource, Co
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        transfer.read(tag);
         CompoundTag saved = tag.getCompound("Items");
         saved.putInt("Size", SLOTS);
         items.deserializeNBT(saved);
@@ -226,7 +238,7 @@ public class LineHopperBlockEntity extends BlockEntity implements InfoSource, Co
 
     @Override
     public @NotNull CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        return transfer.update(saveWithoutMetadata(), level);
     }
 
     @Override

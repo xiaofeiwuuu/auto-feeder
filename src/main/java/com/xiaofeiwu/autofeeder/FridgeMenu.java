@@ -16,6 +16,15 @@ import org.jetbrains.annotations.Nullable;
 public class FridgeMenu extends AbstractContainerMenu {
 
     private final ContainerLevelAccess access;
+    private final net.minecraft.world.inventory.DataSlot limit = net.minecraft.world.inventory.DataSlot.standalone();
+
+    int stockLimit() { return limit.get(); }
+
+    @Override
+    public void broadcastChanges() {
+        if (fridge != null) limit.set(fridge.stockLimit());
+        super.broadcastChanges();
+    }
     @Nullable
     private final LineFridgeBlockEntity fridge;
 
@@ -33,6 +42,8 @@ public class FridgeMenu extends AbstractContainerMenu {
         super(ModRegistry.FRIDGE_MENU.get(), id);
         this.access = access;
         this.fridge = fridge;
+        if (fridge != null) limit.set(fridge.stockLimit());
+        addDataSlot(limit);
         for (int row = 0; row < 6; row++) {
             for (int column = 0; column < 9; column++) {
                 addSlot(new SlotItemHandler(items, column + row * 9, 8 + column * 18, 18 + row * 18));

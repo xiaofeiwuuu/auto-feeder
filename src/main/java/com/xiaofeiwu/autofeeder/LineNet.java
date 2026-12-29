@@ -22,6 +22,33 @@ public final class LineNet {
 
     static void register() {
         CHANNEL.registerMessage(0, Console.class, Console::write, Console::read, Console::handle);
+        CHANNEL.registerMessage(1, Highlight.class, Highlight::write, Highlight::read, Highlight::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    static void highlight(ServerPlayer player, LineSurvey survey) {
+        CHANNEL.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> player),
+                new Highlight(pack(survey.route), pack(survey.faults.keySet())));
+    }
+
+    private static long[] pack(java.util.Collection<BlockPos> positions) {
+        return positions.stream().limit(LineSurvey.LIMIT).mapToLong(BlockPos::asLong).toArray();
+    }
+
+    record Highlight(long[] route, long[] faults) {
+        static void write(Highlight message, FriendlyByteBuf buf) {
+            buf.writeLongArray(message.route);
+            buf.writeLongArray(message.faults);
+        }
+
+        static Highlight read(FriendlyByteBuf buf) {
+            return new Highlight(buf.readLongArray(null, LineSurvey.LIMIT), buf.readLongArray(null, LineSurvey.LIMIT));
+        }
+
+        static void handle(Highlight message, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> FlowMarks.show(message.route, message.faults));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     public static void console(BlockPos pos, int action) {

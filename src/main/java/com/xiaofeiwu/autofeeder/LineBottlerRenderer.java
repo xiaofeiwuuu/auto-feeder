@@ -26,6 +26,8 @@ public class LineBottlerRenderer implements BlockEntityRenderer<LineBottlerBlock
 
     @Override
     public void render(LineBottlerBlockEntity bottler, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        FlowMarks.drawPorts(bottler, bottler.facing(), pose, buffers);
+        LineBeltRenderer.handoff(bottler.transfer(), bottler.getLevel(), partialTick, pose, buffers, light);
         pose.pushPose();
         LineBeltRenderer.turn(pose, bottler.facing());
         FluidStack fluid = bottler.tank().getFluid();
@@ -42,14 +44,14 @@ public class LineBottlerRenderer implements BlockEntityRenderer<LineBottlerBlock
             pose.translate(0.5, 4.6 / 16, 3.2 / 16);
             pose.mulPose(Axis.YP.rotationDegrees(180));
             pose.scale(0.36F, 0.36F, 0.36F);
-            Minecraft.getInstance().getItemRenderer().renderStatic(new ItemStack(shown.getItem()), ItemDisplayContext.FIXED, bay, OverlayTexture.NO_OVERLAY, pose, buffers, bottler.getLevel(), 0);
+            Minecraft.getInstance().getItemRenderer().renderStatic(shown, ItemDisplayContext.FIXED, bay, OverlayTexture.NO_OVERLAY, pose, buffers, bottler.getLevel(), 0);
             pose.popPose();
         }
-        if (t >= 0 && t < 1 && !fluid.isEmpty()) {
+        if (t >= 0 && t < 1 && !bottler.lastDose().isEmpty()) {
             float bottom = (8.6F - 3.4F * Math.min(1, t * 3)) / 16;
             pose.pushPose();
             pose.translate(0, 0, 3.2 / 16 - 0.5);
-            LineTankRenderer.drawFluid(fluid, pose, buffers, bay, 0.5F - 0.03F, bottom, 8.7F / 16);
+            LineTankRenderer.drawFluid(bottler.lastDose(), pose, buffers, bay, 0.5F - 0.03F, bottom, 8.7F / 16);
             pose.popPose();
         }
         int state = bottler.state();

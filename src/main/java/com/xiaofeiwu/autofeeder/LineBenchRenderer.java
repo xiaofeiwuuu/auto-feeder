@@ -26,6 +26,8 @@ public class LineBenchRenderer implements BlockEntityRenderer<LineBenchBlockEnti
         // lit as the air in front of it is: the block above is usually a box, and dark inside
         int light = Math.max(LevelRenderer.getLightColor(bench.getLevel(), bench.getBlockPos().above()),
                 LevelRenderer.getLightColor(bench.getLevel(), bench.getBlockPos().relative(bench.getBlockState().getValue(LineBenchBlock.FACING))));
+        FlowMarks.drawPorts(bench, bench.facing(), pose, buffers);
+        LineBeltRenderer.handoff(bench.transfer(), bench.getLevel(), partialTick, pose, buffers, light);
         pose.pushPose();
         pose.translate(0.5, 0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(180 - bench.getBlockState().getValue(LineBenchBlock.FACING).toYRot()));
@@ -35,7 +37,8 @@ public class LineBenchRenderer implements BlockEntityRenderer<LineBenchBlockEnti
         float through = bench.progress(partialTick);
         if (!piece.isEmpty()) {
             pose.pushPose();
-            pose.translate(0, 13.3 / 16, -1.0 / 16);
+            float intake = Math.max(0, 1 - through * 6);
+            pose.translate(0, 13.3 / 16 + intake * 0.26, -1.0 / 16 + intake * 0.47);
             pose.mulPose(Axis.XP.rotationDegrees(90));
             pose.scale(0.55F, 0.55F, 0.55F);
             item(bench, piece, pose, buffers, light);
@@ -56,7 +59,7 @@ public class LineBenchRenderer implements BlockEntityRenderer<LineBenchBlockEnti
         }
         // The arm: a shoulder on the rail, two links that swing level over the board (there is a box right above),
         // and a clamp that draws the tool back and forth across the piece. Folded against the rail when idle.
-        boolean cutting = !piece.isEmpty() && !using.isEmpty();
+        boolean cutting = through > 0.15F && !piece.isEmpty() && !using.isEmpty();
         double sx = 0.3, sz = 0.2, y = 14.35 / 16;
         double tx, tz;
         if (cutting) {

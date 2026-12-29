@@ -1,6 +1,8 @@
 package com.xiaofeiwu.autofeeder;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -28,6 +30,14 @@ public class StandBlock extends WideMachineBlock {
                       Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type, boolean post) {
         super(properties, factory, type, true);
         this.post = post;
+    }
+
+    // Vanilla can plan a jump onto the side casing, then spend the whole visit pushing
+    // against the tank or shear post. Route around it and walk straight onto the low deck.
+    @Override
+    public BlockPathTypes getBlockPathType(BlockState state, BlockGetter level, BlockPos pos, Mob mob) {
+        if (state.getValue(SIDE)) return BlockPathTypes.FENCE;
+        return state.getValue(LAYER) == Layer.LOWER ? BlockPathTypes.WALKABLE : null;
     }
 
     @Override

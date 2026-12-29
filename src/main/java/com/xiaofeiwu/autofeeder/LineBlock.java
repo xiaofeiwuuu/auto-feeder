@@ -138,7 +138,7 @@ public class LineBlock extends BaseEntityBlock {
             }
             for (Direction d : Direction.Plane.HORIZONTAL) {
                 BlockPos next = at.relative(d);
-                if (level.getBlockState(next).getBlock() instanceof LineBlock && seen.add(next)) {
+                if (level.isLoaded(next) && level.getBlockState(next).getBlock() instanceof LineBlock && seen.add(next)) {
                     todo.add(next);
                 }
             }

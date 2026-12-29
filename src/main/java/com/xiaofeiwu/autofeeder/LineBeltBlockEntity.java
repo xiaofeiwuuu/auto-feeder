@@ -27,6 +27,13 @@ import java.util.List;
  * stack drawn at the place the time says it has reached.
  */
 public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conveyor {
+    private final LineTransfer transfer = new LineTransfer();
+
+    @Override
+    public LineTransfer transfer() {
+        return transfer;
+    }
+
 
     private ItemStack item = ItemStack.EMPTY;
     /** Ticks the pile has travelled on this cell; it can be handed on at {@link #travel()}. */
@@ -54,6 +61,20 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
         return getBlockState().getValue(LineBeltBlock.FACING);
     }
 
+    public boolean rising() {
+        return getBlockState().getValue(LineBeltBlock.SHAPE) == LineBeltBlock.Turn.RISING;
+    }
+
+    private boolean accepts(Direction side) {
+        return !isRemoved() && side != Direction.DOWN && side != facing()
+                && (!rising() || side == Direction.UP || side == facing().getOpposite());
+    }
+
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(1);
+    }
+
     public ItemStack item() {
         return item;
     }
@@ -68,7 +89,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
 
     /** Puts a pile on the belt, from that side. All of it or none: a cell carries one pile. */
     public boolean take(ItemStack stack, Direction side) {
-        if (!item.isEmpty() || stack.isEmpty() || side == facing() || side == Direction.DOWN) {
+        if (!item.isEmpty() || stack.isEmpty() || !accepts(side)) {
             return false;
         }
         item = stack.copy();
@@ -101,7 +122,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
     }
 
     void serverTick() {
-        boolean off = level.hasNeighborSignal(worldPosition);
+        boolean off = !FloorPower.runs(level, worldPosition);
         if (off != stopped) {
             stopped = off;
             sync();
@@ -109,6 +130,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
         if (item.isEmpty() || stopped) {
             return;
         }
+        if (progress == 0) FactorySounds.play(level, worldPosition, net.minecraft.sounds.SoundEvents.GRAVEL_STEP, 0.14F, 0.61F, 12);
         if (progress < travel() && ++progress < travel()) {
             return;
         }
@@ -173,7 +195,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
 
     @Override
     public List<BlockPos> outlets() {
-        return List.of(worldPosition.relative(facing()));
+        return List.of(Conveyor.target(level, worldPosition, facing(), true));
     }
 
     @Override
@@ -194,6 +216,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
     @Override
     public List<Component> describe() {
         List<Component> out = new ArrayList<>();
+        if (rising()) out.add(Component.translatable("message.autofeeder.belt.up").withStyle(ChatFormatting.AQUA));
         if (stopped) {
             out.add(Component.translatable("info.autofeeder.conveyor.stopped").withStyle(ChatFormatting.RED));
         }
@@ -236,6 +259,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        transfer.read(tag);
         item = tag.contains("Item") ? ItemStack.of(tag.getCompound("Item")) : ItemStack.EMPTY;
         progress = tag.getInt("Progress");
         from = tag.contains("From") ? Direction.from3DDataValue(tag.getInt("From")) : Direction.UP;
@@ -247,7 +271,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
 
     @Override
     public @NotNull CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        return transfer.update(saveWithoutMetadata(), level);
     }
 
     @Override
@@ -271,13 +295,8 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
 
             @Override
             public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-                if (!item.isEmpty() || stack.isEmpty() || side == facing()) {
-                    return stack;
-                }
-                if (!simulate) {
-                    take(stack, side);
-                }
-                return ItemStack.EMPTY;
+                if (!item.isEmpty() || stack.isEmpty() || !accepts(side)) return stack;
+                return simulate || take(stack, side) ? ItemStack.EMPTY : stack;
             }
 
             @Override
@@ -292,7 +311,7 @@ public class LineBeltBlockEntity extends BlockEntity implements InfoSource, Conv
 
             @Override
             public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-                return true;
+                return accepts(side);
             }
         };
     }

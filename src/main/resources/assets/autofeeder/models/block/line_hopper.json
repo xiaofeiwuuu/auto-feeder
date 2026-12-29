@@ -3,6 +3,7 @@
  "ambientocclusion": false,
  "render_type": "minecraft:cutout",
  "textures": {
+  "tone_line_dark":"autofeeder:block/line_dark","tone_line_lamp_yellow":"autofeeder:block/line_lamp_yellow","tone_line_steel":"autofeeder:block/line_steel",
   "arrow": "autofeeder:block/line_arrow",
   "brass": "autofeeder:block/nest_brass",
   "dark": "autofeeder:block/line_dark",
@@ -1441,6 +1442,11 @@
      ]
     }
    }
-  }
+  },
+  {"from":[4.0,0.42,2.73],"to":[12.0,1.78,3.02],"faces":{"north":{"texture":"#tone_line_dark","uv":[0,0,16,16]},"east":{"texture":"#tone_line_dark","uv":[0,0,16,16]},"south":{"texture":"#tone_line_dark","uv":[0,0,16,16]},"west":{"texture":"#tone_line_dark","uv":[0,0,16,16]},"up":{"texture":"#tone_line_dark","uv":[0,0,16,16]},"down":{"texture":"#tone_line_dark","uv":[0,0,16,16]}}},
+  {"from":[4.41,0.8,2.58],"to":[5.03,1.4,2.73],"faces":{"north":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"east":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"south":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"west":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"up":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"down":{"texture":"#tone_line_steel","uv":[0,0,16,16]}}},
+  {"from":[6.96,0.68,2.66],"to":[7.8,1.52,2.73],"faces":{"north":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"east":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"south":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"west":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"up":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"down":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]}}},
+  {"from":[10.97,0.8,2.58],"to":[11.59,1.4,2.73],"faces":{"north":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"east":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"south":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"west":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"up":{"texture":"#tone_line_steel","uv":[0,0,16,16]},"down":{"texture":"#tone_line_steel","uv":[0,0,16,16]}}},
+  {"from":[8.2,0.68,2.66],"to":[9.04,1.52,2.73],"faces":{"north":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"east":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"south":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"west":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"up":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]},"down":{"texture":"#tone_line_lamp_yellow","uv":[0,0,16,16]}}}
  ]
 }

@@ -3,6 +3,7 @@
  "ambientocclusion": false,
  "render_type": "minecraft:cutout",
  "textures": {
+  "tone_line_frame":"autofeeder:block/line_frame","tone_line_lamp_cyan":"autofeeder:block/line_lamp_cyan",
   "frame": "autofeeder:block/line_frame",
   "particle": "autofeeder:block/line_frame",
   "plate": "autofeeder:block/line_plate",
@@ -553,6 +554,8 @@
      ]
     }
    }
-  }
+  },
+  {"from":[0,0.15,1.15],"to":[16,1.15,1.61],"faces":{"north":{"texture":"#tone_line_frame","uv":[0,0,16,16]},"east":{"texture":"#tone_line_frame","uv":[0,0,16,16]},"south":{"texture":"#tone_line_frame","uv":[0,0,16,16]},"west":{"texture":"#tone_line_frame","uv":[0,0,16,16]},"up":{"texture":"#tone_line_frame","uv":[0,0,16,16]},"down":{"texture":"#tone_line_frame","uv":[0,0,16,16]}}},
+  {"from":[5.8,0.43,0.98],"to":[10.2,0.87,1.15],"faces":{"north":{"texture":"#tone_line_lamp_cyan","uv":[0,0,16,16]},"east":{"texture":"#tone_line_lamp_cyan","uv":[0,0,16,16]},"south":{"texture":"#tone_line_lamp_cyan","uv":[0,0,16,16]},"west":{"texture":"#tone_line_lamp_cyan","uv":[0,0,16,16]},"up":{"texture":"#tone_line_lamp_cyan","uv":[0,0,16,16]},"down":{"texture":"#tone_line_lamp_cyan","uv":[0,0,16,16]}}}
  ]
 }

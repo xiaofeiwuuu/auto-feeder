@@ -1,0 +1,27 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:leather",
+    "minecraft:rabbit_hide",
+    {
+      "id": "#forge:leather",
+      "required": false
+    },
+    {
+      "id": "butchercraft:cow_hide",
+      "required": false
+    },
+    {
+      "id": "butchercraft:pig_hide",
+      "required": false
+    },
+    {
+      "id": "butchercraft:sheep_hide",
+      "required": false
+    },
+    {
+      "id": "butchercraft:goat_hide",
+      "required": false
+    }
+  ]
+}

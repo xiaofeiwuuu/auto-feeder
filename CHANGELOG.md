@@ -2,6 +2,11 @@
 
 ## 0.2 — 改名为懒人农场 / Renamed to Lazy Farm
 
+- 0.2.40：**准星信息面板变小**——长句自动换行，不再横跨整个屏幕盖住准星；灰色的操作说明平时收起，潜行时才显示（标题后有「潜行看操作」提示，装了 Jade 也一样）；界面缩放 4 以上时面板按小一到两档绘制；传送带等的停机提示缩成一句。 / The look-at panel wraps long lines, shows how-to-use lines only while sneaking, and draws smaller on large GUI scales.
+- 0.2.39：**地面线默认不转，一个红石信号开整条线**——接料斗、传送带、分拣机、灌装机放下后不再自己转。一条连着的线上任意一格接到红石信号（旁边放个拉杆就行），整条线一起运转，撤掉信号整条停；没连上的线互不影响。接在吊轨加工臂下面的线不用另接，跟着控制台开停：拉下闸刀这条线下游的地面物流一起停住，货留在原位，开线后接着走。**升级注意**：旧存档里不接吊轨的独立带子线要补一个拉杆才会转；以前「红石信号 = 停」的用法反过来了。 / Floor lines stand still until a redstone signal at any one block runs the whole joined line; a line under an overhead line follows its console.
+- 0.2.39：**接料斗缓存从 4 格加到 10 格**，一次出七八种产物的工位（取内脏、分割）不再把余料憋在加工臂上报警。旧存档里的接料斗自动变成 10 格，里面的货不动。 / The line hopper holds 10 piles instead of 4.
+- 0.2.38：**接入案板和绞肉机**，保留上箱进料、下箱优先。新增产线扳手、样品模拟巡线、方向和故障标记、冷藏柜占用阈值、当日产量。调整斜向抓取、工具动作、液面、挡板、滚轴、飞轮和开门冷气；农场与工厂各自统一铭牌。机械音可用 `lineVolume` 调整。 / Inline Butchercraft machines, line wrench diagnostics, stock targets, daily production, mechanical animation, sound and trim.
+- 0.2.37：**先试车，再开线**。木棍调上坡，右键试送一件；分拣机新增食物、肉、皮革、骨头四类，样品优先。入箱开盖、堵料挡板、冷藏柜侧口与外开门、灌装末滴动画。修正牛羊卡在储罐或剪毛机立柱旁、隔栏抓取、转向旧接口、低层和罐下报警、灌装机拆装与换模式。**升级提示：地面物流接垃圾桶前，手持废料右键桶顶登记；原版漏斗、管道和加工臂直投仍直接销毁。** / Ramps, single-item tests, category sorting, transfer animations and factory fixes. Register waste at the bin lid after upgrading floor lines.
 - 0.2.36：**堵住的传送带会停转**——带尾的货送不出去超过半秒，这一格带面停下，腾开后自己恢复（后面空着的带照常转，货一格一格排上来）。分拣机的提示改成指明是**哪个出口**送不出去、为什么（以前写"前方没有能接收的方块"，其实说的是设了样品却没放容器的那一侧）。控制台面板出报告前会重新检查环线，刚搭完线就看也是准的。 / A belt whose stack cannot go on now stands still; the sorter names the outlet that is blocked; the console rescans the loop before it reports.
 - **地面物流：接料斗、传送带、分拣机**（0.2.35，新方块）：加工臂下面放接料斗接住产物，传送带一格一堆把货带走（会自动成弯、并线让行、到头进容器、送不出去就停住不撒货），分拣机按样品把货分到左 / 右 / 前三个出口，出口满了就等、不改道。全程是服务端真实物品交接，存读档、区块卸载、断带重接、拆带都不丢不多。控制台面板会指出哪一段堵了、为什么、卡的是什么。新配置 `lineBeltTicks`（默认 10）。 / Line hopper, conveyor belt and sorter: real stacks handed on block by block; nothing lost or copied; the console says where goods are stuck.
 - **灌装机**（0.2.35，新方块）：独立的灌装设备，放在储液罐下面进液；装瓶 / 装桶 / 血制红色染料三种模式，只做设定的那种，缺空容器时等待，不再出现"缺瓶就自动变染料"的隐含行为；先确认成品放得下才消耗液体和容器。储液罐下直接放箱子的老用法保留不变。 / Filling machine: bottles, buckets or dye from blood, only what it is set to.

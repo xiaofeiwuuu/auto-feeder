@@ -33,7 +33,7 @@ public class LineTankRenderer implements BlockEntityRenderer<LineTankBlockEntity
         float bottom = tank.getBlockState().getValue(LineTankBlock.BOTTOM) ? BOTTOM : 0;
         float top = tank.getBlockState().getValue(LineTankBlock.TOP) ? TOP : 1;
         if (full > 0) {
-            drawFluid(fluid, pose, buffers, light, IN, bottom, bottom + (top - bottom) * full);
+            drawFluid(fluid, pose, buffers, light, IN, bottom, Math.min(top, Math.max(bottom, bottom + (top - bottom) * full + tank.ripple(partialTick))));
         }
     }
 

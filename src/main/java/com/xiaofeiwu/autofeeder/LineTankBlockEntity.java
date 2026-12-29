@@ -46,6 +46,12 @@ public class LineTankBlockEntity extends BlockEntity implements InfoSource {
     private long fillStart = -100;
     private float previousAmount;
 
+    float ripple(float partial) {
+        float t = (level.getGameTime() - fillStart + partial - 5) / 13F;
+        return t >= 0 && t < 1 && previousAmount < tank.getFluidAmount()
+                ? net.minecraft.util.Mth.sin(t * 12.56F) * (1 - t) * 0.013F : 0;
+    }
+
     float shownAmount(float partial) {
         float t = net.minecraft.util.Mth.clamp((level.getGameTime() - fillStart + partial - 4) / 10F, 0, 1);
         return net.minecraft.util.Mth.lerp(t * t * (3 - 2 * t), previousAmount, tank.getFluidAmount());

@@ -24,6 +24,8 @@ public class LineGrinderRenderer implements BlockEntityRenderer<LineGrinderBlock
             return;
         }
         int light = LevelRenderer.getLightColor(grinder.getLevel(), grinder.getBlockPos().relative(grinder.getBlockState().getValue(LineGrinderBlock.FACING)));
+        FlowMarks.drawPorts(grinder, grinder.facing(), pose, buffers);
+        LineBeltRenderer.handoff(grinder.transfer(), grinder.getLevel(), partialTick, pose, buffers, light);
         pose.pushPose();
         pose.translate(0.5, 0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(180 - grinder.getBlockState().getValue(LineGrinderBlock.FACING).toYRot()));
@@ -57,13 +59,18 @@ public class LineGrinderRenderer implements BlockEntityRenderer<LineGrinderBlock
         pose.pushPose();
         pose.translate(6.0 / 16, 5.5 / 16, 1.0 / 16);
         float turns = busy ? through * grinder.turns() : 0;
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees(90));
+        LineRenderer.wheel(pose, buffers, turns * 360, 0.161F, light);
+        pose.popPose();
         pose.mulPose(Axis.XP.rotationDegrees(turns * 360));
         LineRenderer.box(pose, buffers, Blocks.IRON_BLOCK.defaultBlockState(), 0, -0.03, -0.03, 0.05, 0.22, 0.03, light);
         LineRenderer.box(pose, buffers, Blocks.NETHERITE_BLOCK.defaultBlockState(), 0.05, 0.17, -0.035, 0.16, 0.24, 0.035, light);
         pose.popPose();
         if (busy) {
             pose.pushPose(); // going down the hopper
-            pose.translate(0, (14.6 - 2.4 * through) / 16, 1.0 / 16);
+            float intake = Math.max(0, 1 - through * 4);
+            pose.translate(0, (14.6 - 2.4 * through) / 16 + 0.15 * intake, 1.0 / 16 + 0.32 * intake);
             pose.mulPose(Axis.XP.rotationDegrees(90));
             pose.mulPose(Axis.ZP.rotationDegrees(through * 220));
             float s = 0.5F * (1 - 0.5F * through);

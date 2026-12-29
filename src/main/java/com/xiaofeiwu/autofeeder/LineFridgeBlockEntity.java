@@ -36,8 +36,8 @@ import java.util.List;
 public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, MenuProvider {
 
     public static final int SLOTS = 54;
-    /** How long the door stays open for what a belt brings. */
-    private static final int DOOR_TICKS = 16;
+    /** Duration of the intake indicator. */
+    private static final int PULSE_TICKS = 16;
     private static final int SHOWN = 6;
 
     private final ItemStackHandler items = new ItemStackHandler(SLOTS) {
@@ -52,7 +52,7 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
             setChanged();
         }
     };
-    /** What other blocks see: the same slots, and the door opens for what they bring. */
+    /** What other blocks see: the same slots, and the intake light pulses on delivery. */
     private final LazyOptional<IItemHandler> cap = LazyOptional.of(() -> new IItemHandler() {
         @Override
         public int getSlots() {
@@ -68,7 +68,7 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
         public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
             ItemStack left = items.insertItem(slot, stack, simulate);
             if (!simulate && left.getCount() != stack.getCount() && level != null) {
-                doorUntil = level.getGameTime() + DOOR_TICKS;
+                arrivalUntil = level.getGameTime() + PULSE_TICKS;
             }
             return left;
         }
@@ -89,7 +89,7 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
         }
     });
     private boolean changed;
-    private long doorUntil;
+    private long arrivalUntil;
     private int viewers;
     // what the clients are told: enough to draw it and to say how full it is
     private boolean open;
@@ -131,10 +131,15 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
 
     void serverTick() {
         long now = level.getGameTime();
-        boolean door = viewers > 0 || now < doorUntil;
+        boolean door = viewers > 0;
         if (door != open || changed && (now + worldPosition.asLong()) % 5 == 0) {
             if (door != open) {
-                level.playSound(null, worldPosition, door ? net.minecraft.sounds.SoundEvents.IRON_DOOR_OPEN : net.minecraft.sounds.SoundEvents.IRON_DOOR_CLOSE, net.minecraft.sounds.SoundSource.BLOCKS, 0.4F, 1.3F);
+                FactorySounds.play(level, worldPosition, door ? net.minecraft.sounds.SoundEvents.IRON_DOOR_OPEN : net.minecraft.sounds.SoundEvents.IRON_DOOR_CLOSE, 0.4F, 1.3F, 7);
+            }
+            if (door && !open && level instanceof net.minecraft.server.level.ServerLevel server) {
+                var at = worldPosition.relative(facing());
+                server.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
+                        at.getX() + 0.5, at.getY() + 0.36, at.getZ() + 0.5, 5, 0.18, 0.12, 0.18, 0.008);
             }
             open = door;
             changed = false;
@@ -163,8 +168,38 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
         shown = kinds;
     }
 
+    private int stockLimit;
+
+    int stockLimit() { return stockLimit; }
+
+    void setStockLimit(int slots) {
+        stockLimit = Math.max(0, Math.min(SLOTS, slots));
+        changed = true;
+        setChanged();
+    }
+
+    boolean atLimit() {
+        if (stockLimit == 0) return false;
+        if (changed && level != null && !level.isClientSide) recount();
+        return used >= stockLimit;
+    }
+
+    Component stockMessage() {
+        return stockLimit == 0 ? Component.translatable("info.autofeeder.stock.off")
+                : Component.translatable("info.autofeeder.stock", stockLimit, SLOTS);
+    }
+
     public int comparator() {
         return used == 0 ? 0 : 1 + used * 14 / SLOTS;
+    }
+
+    boolean receiving() {
+        return level != null && level.getGameTime() < arrivalUntil;
+    }
+
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(1);
     }
 
     /** How far open the door is drawn, 0 to 1. */
@@ -181,6 +216,7 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
     public List<Component> describe() {
         List<Component> out = new ArrayList<>();
         out.add(Component.translatable("info.autofeeder.fridge.load", used, SLOTS, count).withStyle(used >= SLOTS ? ChatFormatting.RED : ChatFormatting.WHITE));
+        if (stockLimit > 0) out.add(stockMessage().copy().withStyle(ChatFormatting.AQUA));
         for (ItemStack kind : shown) {
             out.add(Component.literal("  ").append(kind.getHoverName()).withStyle(ChatFormatting.GRAY));
         }
@@ -202,12 +238,14 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag) {
         super.saveAdditional(tag);
+        tag.putInt("StockLimit", stockLimit);
         tag.put("Items", items.serializeNBT());
     }
 
     @Override
     public void load(@NotNull CompoundTag tag) {
         super.load(tag);
+        stockLimit = Math.max(0, Math.min(SLOTS, tag.getInt("StockLimit")));
         if (tag.contains("Items")) {
             CompoundTag saved = tag.getCompound("Items");
             saved.putInt("Size", SLOTS);
@@ -215,6 +253,7 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
             recount();
         }
         if (tag.contains("Open")) { // from the server, for drawing
+            arrivalUntil = tag.getLong("Arrival");
             boolean was = open;
             open = tag.getBoolean("Open");
             used = tag.getInt("Used");
@@ -233,7 +272,9 @@ public class LineFridgeBlockEntity extends BlockEntity implements InfoSource, Me
     @Override
     public @NotNull CompoundTag getUpdateTag() {
         CompoundTag tag = new CompoundTag(); // not the contents: a client that opens it gets them through the menu
+        tag.putInt("StockLimit", stockLimit);
         tag.putBoolean("Open", open);
+        tag.putLong("Arrival", arrivalUntil);
         tag.putInt("Used", used);
         tag.putInt("Count", count);
         ListTag kinds = new ListTag();

@@ -28,6 +28,17 @@ public final class Pen {
 
     private final Set<BlockPos> ground = new HashSet<>();
 
+    /** Anchor a grabber to the first floor in its own column, not to the nearest animal. */
+    @Nullable
+    static Pen under(Level level, BlockPos grabber, AABB reach, boolean tall) {
+        for (int down = 1; down <= 6; down++) {
+            BlockPos feet = grabber.below(down);
+            if (!level.isLoaded(feet) || !passable(level, feet)) return null;
+            if (stands(level, feet, tall)) return around(level, feet, reach, tall);
+        }
+        return null;
+    }
+
     private Pen() {
     }
 

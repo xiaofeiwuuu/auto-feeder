@@ -78,6 +78,14 @@ public class TrashCanBlock extends BaseEntityBlock {
             return InteractionResult.SUCCESS;
         }
         if (level.getBlockEntity(pos) instanceof TrashCanBlockEntity can && player instanceof ServerPlayer serverPlayer) {
+            var held = player.getItemInHand(hand);
+            if (hit.getDirection() == Direction.UP && !held.isEmpty() && player.mayBuild()) {
+                int result = can.toggleWaste(held);
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "message.autofeeder.waste." + (result > 0 ? "added" : result < 0 ? "removed" : "full"),
+                        held.getHoverName()), true);
+                return InteractionResult.CONSUME;
+            }
             if (!state.getValue(OPEN)) {
                 level.setBlock(pos, state.setValue(OPEN, true), Block.UPDATE_ALL);
                 level.playSound(null, pos, SoundEvents.BARREL_OPEN, SoundSource.BLOCKS, 0.5F, 1.1F);
