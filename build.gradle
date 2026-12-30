@@ -164,6 +164,7 @@ dependencies {
     }
     // Refined Storage, to build demo worlds with a storage network in them: same way, only when its jar is there.
     if (file('libs/refinedstorage-1.12.4.jar').exists()) {
+        compileOnly fg.deobf("blank:refinedstorage:1.12.4") // LineStock counts a network too; RsStock is only touched when the mod is there
         runtimeOnly fg.deobf("blank:refinedstorage:1.12.4")
     }
 

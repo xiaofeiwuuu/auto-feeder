@@ -22,6 +22,10 @@ final class LineSurvey {
     private final boolean stockOnly;
     private boolean full;
     boolean uncertain;
+    /** For a count of the stock: the boxes the goods end up in, and whether a part of the way could not be looked at. */
+    private boolean collect;
+    final Set<BlockPos> stores = new LinkedHashSet<>();
+    boolean unseen;
 
     private LineSurvey(Level level, boolean stockOnly) {
         this.level = level;
@@ -33,6 +37,15 @@ final class LineSurvey {
         survey.arms(path, ItemStack.EMPTY);
         survey.walk();
         return survey.full;
+    }
+
+    static LineSurvey stores(Level level, List<BlockPos> path) {
+        LineSurvey survey = new LineSurvey(level, true);
+        survey.collect = true;
+        survey.arms(path, ItemStack.EMPTY);
+        survey.walk();
+        if (!survey.queue.isEmpty()) survey.unseen = true;
+        return survey;
     }
 
     static LineSurvey inspect(BlockEntity start, ItemStack sample) {
@@ -67,13 +80,14 @@ final class LineSurvey {
             BlockPos p = node.pos();
             if (!route.add(p)) continue;
             if (!level.isLoaded(p)) {
+                unseen = true;
                 if (!stockOnly) faults.put(p, Conveyor.why(Conveyor.NOT_LOADED));
                 continue;
             }
             BlockEntity be = level.getBlockEntity(p);
             if (be instanceof LineFridgeBlockEntity fridge && fridge.atLimit()) {
                 full = true;
-                if (stockOnly) return;
+                if (stockOnly && !collect) return;
             }
             if (be instanceof LineTankBlockEntity) {
                 BlockEntity below = level.getBlockEntity(p.below());
@@ -81,6 +95,7 @@ final class LineSurvey {
                     queue.add(new Hop(p.below(), ItemStack.EMPTY));
                 continue;
             }
+            if (collect && be != null && (!(be instanceof Conveyor) || be instanceof LineFridgeBlockEntity) && be.getCapability(ForgeCapabilities.ITEM_HANDLER).isPresent()) stores.add(p);
             if (!(be instanceof Conveyor conveyor)) {
                 if (!stockOnly && be == null) faults.put(p, Conveyor.why(Conveyor.NO_TARGET));
                 continue;
@@ -139,7 +154,7 @@ final class LineSurvey {
         Direction way = x == 0 && z == 0 ? Direction.DOWN : Direction.fromDelta(x, 0, z);
         if (way == null) return false;
         int why = Conveyor.MOVING;
-        if (!level.isLoaded(to)) why = Conveyor.NOT_LOADED;
+        if (!level.isLoaded(to)) { why = Conveyor.NOT_LOADED; unseen = true; }
         else if (!sample.isEmpty()) {
             var result = Conveyor.send(level, p, way, sample, !(be instanceof LineHopperBlockEntity) && way != Direction.DOWN, true);
             if (!result.left().isEmpty()) why = result.why();

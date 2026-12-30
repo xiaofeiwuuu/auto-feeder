@@ -178,6 +178,9 @@ public abstract class StandBlockEntity extends MachineBlockEntity {
             if (!free(animal) || avoid.containsKey(animal.getUUID()) || animal.isInLove()) {
                 continue;
             }
+            if (!animal.onGround() && !animal.isInWater()) {
+                continue; // in the air it finds no way at all, which is not being fenced off: ask it again when it has landed
+            }
             if (tried++ >= 3) {
                 break; // looking for a way is not cheap: the rest next time
             }

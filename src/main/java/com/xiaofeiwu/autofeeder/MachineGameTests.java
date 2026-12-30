@@ -41,6 +41,18 @@ public class MachineGameTests {
     /** A stone floor and the machine on it; returns the machine's block entity. */
     @SuppressWarnings("unchecked")
     private static <T extends MachineBlockEntity> T build(GameTestHelper h, Block block) {
+        // A batch is set up on the ground the batch before it stood on, and what that left behind is still there: water
+        // from a test with a tank or a pond runs on, into this pen, and washes the machine away.
+        for (int x = -4; x <= 12; x++) {
+            for (int z = -4; z <= 12; z++) {
+                for (int y = 0; y <= 4; y++) {
+                    BlockPos at = new BlockPos(x, y, z);
+                    if (!h.getBlockState(at).getFluidState().isEmpty()) {
+                        h.setBlock(at, Blocks.AIR);
+                    }
+                }
+            }
+        }
         for (int x = 0; x < 9; x++) {
             for (int z = 0; z < 9; z++) {
                 h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
@@ -675,6 +687,500 @@ public class MachineGameTests {
         });
     }
 
+    /** A monitor in a test looks no further than its own plot: the next test's grabber is 14 blocks on. */
+    private static LineMonitorBlockEntity monitor(GameTestHelper h) {
+        return monitor(h, new BlockPos(6, 1, 5));
+    }
+
+    private static LineMonitorBlockEntity monitor(GameTestHelper h, BlockPos at) {
+        h.setBlock(at, ModRegistry.LINE_MONITOR.get());
+        LineMonitorBlockEntity monitor = (LineMonitorBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(at));
+        while (monitor.range() != 8) {
+            monitor.nextRange();
+        }
+        return monitor;
+    }
+
+    /** lineKeep is 2. Two cows under the grabber and two behind a fence: a pen of two is left alone, a monitored range of four is not. */
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void monitorCountsTheWholeRangeNotThePen(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        for (int z = 5; z <= 8; z++) {
+            h.setBlock(new BlockPos(6, 1, z), Blocks.OAK_FENCE);
+            h.setBlock(new BlockPos(8, 1, z), Blocks.OAK_FENCE);
+        }
+        h.setBlock(new BlockPos(7, 1, 5), Blocks.OAK_FENCE);
+        h.setBlock(new BlockPos(7, 1, 8), Blocks.OAK_FENCE);
+        var free = java.util.List.of(h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 1, 1)), h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 1, 2)));
+        var penned = java.util.List.of(h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(7, 1, 6)), h.spawnWithNoFreeWill(EntityType.COW, new BlockPos(7, 1, 7)));
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) == null, "the second hook was refused");
+        h.runAfterDelay(150, () -> {
+            check(free.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "without a monitor two cows in a pen are what is kept, and one was taken");
+            h.setBlock(new BlockPos(6, 1, 4), ModRegistry.LINE_MONITOR.get());
+            LineMonitorBlockEntity monitor = (LineMonitorBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(6, 1, 4)));
+            while (monitor.range() != 8) {
+                monitor.nextRange();
+            }
+            var cows = monitor.herds().stream().filter(herd -> herd.type() == EntityType.COW).findFirst().orElse(null);
+            check(cows != null && cows.adults() == 4 && cows.keep() == 2 && cows.spare() == 2, "the monitor should see four cows, two to spare: " + monitor.herds());
+            check(monitor.grabbers() == 1, "the monitor should see the grabber: " + monitor.grabbers());
+        });
+        h.runAfterDelay(450, () -> {
+            check(free.stream().noneMatch(net.minecraft.world.entity.LivingEntity::isAlive), "with four cows in the range both under the grabber go");
+            check(penned.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a cow the grabber cannot reach was taken");
+            h.succeed();
+        });
+    }
+
+    private static LineMonitorBlockEntity.Herd cows(LineMonitorBlockEntity monitor) {
+        return monitor.herds().stream().filter(herd -> herd.type() == EntityType.COW).findFirst().orElse(null);
+    }
+
+    /**
+     * Cows are given the far grabber, and that grabber is taken away: the cows under the near one wait, they are not
+     * handed to it. The grabber comes back and is theirs again by itself. Only "the next one" on the screen moves them.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void monitorWaitsForTheGrabberAKindWasGiven(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        BlockPos far = new BlockPos(5, 5, 2);
+        h.setBlock(far, ModRegistry.LINE_GRABBER.get());
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        LineMonitorBlockEntity monitor = monitor(h);
+        monitor.toggleHeld(EntityType.COW); // until the line has found its loop and the monitor its grabbers
+        h.runAfterDelay(30, () -> {
+            monitor.nextGate(EntityType.COW);
+            check(cows(monitor).gate() == 1 && h.absolutePos(far).equals(cows(monitor).gateAt()), "cows should be sent to the far grabber: " + cows(monitor));
+            monitor.toggleHeld(EntityType.COW);
+            h.setBlock(far, ModRegistry.LINE_RAIL.get());
+        });
+        h.runAfterDelay(300, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "cows whose grabber is gone were taken by another");
+            check(cows(monitor).gate() == -1, "the monitor should show that the cows' grabber is gone: " + cows(monitor));
+            check(cows.stream().allMatch(cow -> cow.getX() < h.absolutePos(new BlockPos(3, 1, 1)).getX()), "cows whose grabber is gone were led somewhere");
+            monitor.toggleLead(); // from here on it is about who takes them: they stay where they are
+            h.setBlock(far, ModRegistry.LINE_GRABBER.get());
+        });
+        h.runAfterDelay(500, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "cows were taken by a grabber that is not theirs");
+            check(cows(monitor).gate() == 1, "the grabber is back and should be the cows' again by itself: " + cows(monitor) + ", line " + motor.status());
+            monitor.nextGate(EntityType.COW); // by hand: on to the grabber over them
+            check(cows(monitor).gate() == 2, "the next grabber should be the near one: " + cows(monitor));
+        });
+        h.runAfterDelay(501, () -> h.succeedWhen(() -> check(cows.stream().anyMatch(cow -> !cow.isAlive()), "no cow was taken by the grabber the cows were given by hand; line " + motor.status())));
+    }
+
+    /** Running out: the cow that hangs is worked on, the empty hook that passes the grabber takes no other; back to work, and it does. */
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    public static void lineThatRunsOutTakesNothingNewAndFinishesWhatHangs(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) == null, "the second hook was refused");
+        long[] since = {-1, -1};
+        h.onEachTick(() -> {
+            long now = h.getLevel().getGameTime();
+            long alive = cows.stream().filter(net.minecraft.world.entity.LivingEntity::isAlive).count();
+            if (since[0] < 0) {
+                if (alive == 3) { // the first is taken: from here on the line runs out
+                    since[0] = now;
+                    motor.setClearing(true);
+                    check(motor.hold() == LineMotorBlockEntity.Hold.CLEARING && !motor.halted() && !motor.stopped(), "a line that runs out should move on and say so: " + motor.hold());
+                }
+            } else if (since[1] < 0) {
+                check(alive == 3, "a line that runs out took another animal");
+                if (now - since[0] == 500) {
+                    check(motor.hooks().stream().noneMatch(hook -> hook.kind == LineMotorBlockEntity.LIVE), "what hung on the line was not worked on while it ran out");
+                    check(motor.hooks().stream().anyMatch(hook -> hook.kind == LineMotorBlockEntity.EMPTY), "there should be an empty hook that went past the grabber");
+                    since[1] = now;
+                    motor.setClearing(false);
+                }
+            } else if (alive < 3) {
+                h.succeed();
+            }
+        });
+    }
+
+    /** The spare of a kind are neither led nor taken while their line stands, runs out or has a signal, and the monitor says which it is. */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void monitorSaysWhatTheSpareWaitFor(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        LineMonitorBlockEntity monitor = monitor(h);
+        monitor.toggleHeld(EntityType.COW);
+        Runnable look = () -> {
+            for (int i = 0; i < LineMonitorBlockEntity.RANGES.length; i++) {
+                monitor.nextRange(); // once round: the same range, and it has looked again
+            }
+        };
+        h.runAfterDelay(30, () -> {
+            motor.setSwitchedOff(true);
+            monitor.toggleHeld(EntityType.COW);
+            LineMonitorBlockEntity.Herd herd = cows(monitor);
+            check(herd.spare() == 2 && herd.takeable() == 0 && "halted".equals(herd.waitsFor()), "two spare cows that wait for a stopped line: " + herd);
+            check(monitor.grabbers() == 1, "the grabber of a stopped line is still there");
+            motor.setSwitchedOff(false);
+            motor.setClearing(true);
+            look.run();
+            check("clearing".equals(cows(monitor).waitsFor()), "cows that wait for a line that runs out: " + cows(monitor));
+            motor.setClearing(false);
+            look.run();
+            check(cows(monitor).waitsFor() == null && cows(monitor).takeable() == 2, "nothing in the way: " + cows(monitor));
+            h.setBlock(new BlockPos(1, 6, 2), Blocks.REDSTONE_BLOCK);
+            look.run();
+            check("redstone".equals(cows(monitor).waitsFor()), "cows that wait for a line with a signal: " + cows(monitor));
+            check(motor.hold() == LineMotorBlockEntity.Hold.REDSTONE, "the line should say so itself: " + motor.hold());
+            motor.setSwitchedOff(true);
+            check(motor.hold() == LineMotorBlockEntity.Hold.HALTED, "the switch is stronger than the signal: " + motor.hold());
+            motor.setSwitchedOff(false);
+        });
+        h.runAfterDelay(300, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a line with a signal took a cow");
+            h.setBlock(new BlockPos(1, 6, 2), Blocks.AIR);
+        });
+        h.runAfterDelay(301, () -> h.succeedWhen(() -> check(cows.stream().anyMatch(cow -> !cow.isAlive()), "the signal is gone and no cow is taken: " + cows(monitor) + ", line " + motor.hold())));
+    }
+
+    /** A store that has what it was told to hold: the line says so, the monitor says the cows wait for it, and when there is room again they go. */
+    @GameTest(template = "empty", timeoutTicks = 900, batch = "floor38")
+    public static void monitorWaitsForAFullStore(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        hopper(h, new BlockPos(4, 1, 1), Direction.SOUTH);
+        BlockPos at = new BlockPos(4, 1, 2);
+        h.setBlock(at, ModRegistry.LINE_FRIDGE.get());
+        var fridge = (LineFridgeBlockEntity) h.getBlockEntity(at);
+        fridge.setStockLimit(1);
+        fridge.items().insertItem(0, new ItemStack(Items.APPLE), false);
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos cow : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, cow));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        LineMonitorBlockEntity monitor = monitor(h);
+        h.runAfterDelay(200, () -> {
+            check(motor.hold() == LineMotorBlockEntity.Hold.FULL, "the line should say its store is full: " + motor.hold());
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a line with a full store took a cow");
+            check("full".equals(cows(monitor).waitsFor()) && cows(monitor).takeable() == 0, "cows that wait for room in the store: " + cows(monitor));
+            fridge.items().extractItem(0, 1, false);
+        });
+        h.runAfterDelay(201, () -> h.succeedWhen(() -> check(cows.stream().anyMatch(cow -> !cow.isAlive()), "there is room again and no cow is taken: " + cows(monitor) + ", line " + motor.hold())));
+    }
+
+    /** A floor line that two overhead lines drop into runs while one of them is not stopped; with both stopped it stands, unless it has a signal of its own. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void floorSharedByTwoLinesStopsOnlyWhenBothDo(GameTestHelper h) {
+        for (int x = 0; x < 5; x++) for (int z = 0; z < 5; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+        belt(h, new BlockPos(2, 1, 1), Direction.SOUTH);
+        belt(h, new BlockPos(2, 1, 2), Direction.SOUTH);
+        chest(h, new BlockPos(2, 1, 3));
+        BlockPos first = h.absolutePos(new BlockPos(2, 1, 1)), other = h.absolutePos(new BlockPos(2, 1, 2));
+        BlockPos a = h.absolutePos(new BlockPos(0, 6, 0)), b = h.absolutePos(new BlockPos(0, 7, 0)); // where two motors would be
+        var level = h.getLevel();
+        try {
+            check(!FloorPower.runs(level, first), "a floor line nothing feeds should stand");
+            FloorPower.feed(level, a, new FloorPower.Feed(java.util.Set.of(first), true));
+            FloorPower.feed(level, b, new FloorPower.Feed(java.util.Set.of(other), true));
+            check(FloorPower.runs(level, first) && FloorPower.runs(level, other), "a fed floor line should run");
+            FloorPower.feed(level, a, new FloorPower.Feed(java.util.Set.of(first), false));
+            check(FloorPower.runs(level, first) && FloorPower.runs(level, other), "one line was stopped, and it stopped the floor it shares with another");
+            FloorPower.feed(level, b, new FloorPower.Feed(java.util.Set.of(other), false));
+            check(!FloorPower.runs(level, first) && !FloorPower.runs(level, other), "both lines are stopped and the floor runs on");
+            h.setBlock(new BlockPos(3, 1, 2), Blocks.REDSTONE_BLOCK);
+            check(FloorPower.runs(level, other) && FloorPower.runs(level, first), "a floor line with a signal of its own runs whatever the consoles say");
+        } finally {
+            FloorPower.feed(level, a, null);
+            FloorPower.feed(level, b, null);
+        }
+        h.succeed();
+    }
+
+    private static void beef(GameTestHelper h, BlockPos at, int pieces) {
+        ((net.minecraft.world.level.block.entity.ChestBlockEntity) h.getBlockEntity(at)).setItem(0, new ItemStack(Items.BEEF, pieces));
+    }
+
+    /**
+     * An order for beef, from 2 up to 5. Five in the box: the line takes nothing new. Three: it stays so, and stays so
+     * through a save. The box gone: the stock cannot be read, and that is not taken for nought. One: it works again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void orderKeepsTheStockBetweenItsTwoNumbers(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        BlockPos box = new BlockPos(4, 1, 1);
+        beef(h, box, 5);
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        check(motor.addOrder(new ItemStack(Items.BEEF, 9)), "the order was refused");
+        check(!motor.addOrder(new ItemStack(Items.BEEF)), "the same product was ordered twice");
+        motor.changeOrder(0, false, -14);
+        motor.changeOrder(0, true, -59);
+        LineMotorBlockEntity.Order order = motor.orders().get(0);
+        check(order.low == 2 && order.high == 5, "from 2 up to 5, not from " + order.low + " up to " + order.high);
+        check(order.known && order.count == 5 && !order.producing && motor.ordersMet(), "five in the box is enough: " + order.count + ", known " + order.known + ", working " + order.producing);
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        check(motor.hold() == LineMotorBlockEntity.Hold.ORDERS, "the line should say its orders are met: " + motor.hold());
+        beef(h, box, 3);
+        motor.countOrders();
+        check(order.count == 3 && !order.producing, "between the two numbers it stays as it was: " + order.count + ", working " + order.producing);
+        motor.load(motor.saveWithoutMetadata());
+        check(motor.orders().size() == 1 && !motor.orders().get(0).producing && motor.orders().get(0).low == 2 && motor.orders().get(0).high == 5, "the order did not come back from the save as it was");
+        h.runAfterDelay(200, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a line whose orders are met took a cow");
+            h.setBlock(box, Blocks.AIR);
+            motor.countOrders();
+            LineMotorBlockEntity.Order now = motor.orders().get(0);
+            check(!now.known && !now.producing && now.count == 3, "a stock that is gone was taken for nought: known " + now.known + ", working " + now.producing + ", " + now.count);
+        });
+        h.runAfterDelay(400, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a line whose stock cannot be read started to work");
+            h.setBlock(box, Blocks.CHEST);
+            beef(h, box, 1);
+            motor.countOrders();
+            check(motor.orders().get(0).known && motor.orders().get(0).producing && motor.hold() == LineMotorBlockEntity.Hold.NONE, "one in the box is too little: " + motor.orders().get(0).count + ", " + motor.hold());
+        });
+        h.runAfterDelay(401, () -> h.succeedWhen(() -> check(cows.stream().anyMatch(cow -> !cow.isAlive()), "the stock is short and no cow is taken: " + motor.hold())));
+    }
+
+    /** Both halves of a large chest hand out the whole of it: it is counted once. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void orderCountsALargeChestOnce(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        var chest = Blocks.CHEST.defaultBlockState().setValue(net.minecraft.world.level.block.ChestBlock.FACING, Direction.EAST);
+        BlockPos one = new BlockPos(4, 1, 1), two = new BlockPos(4, 1, 2);
+        h.setBlock(one, chest.setValue(net.minecraft.world.level.block.ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.LEFT));
+        h.setBlock(two, chest.setValue(net.minecraft.world.level.block.ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.RIGHT));
+        check(LineStock.whole(h.getLevel(), h.absolutePos(one)).equals(LineStock.whole(h.getLevel(), h.absolutePos(two))), "the two halves are not one chest; is it built as a large one?");
+        beef(h, one, 3);
+        beef(h, two, 4);
+        check(motor.addOrder(new ItemStack(Items.BEEF)), "the order was refused");
+        LineMotorBlockEntity.Order order = motor.orders().get(0);
+        check(order.known && order.count == 7, "three and four make seven, not " + order.count + " (known " + order.known + ")");
+        h.succeed();
+    }
+
+    /** With Refined Storage: what the network beside the box holds is counted with it, once; a device that has lost its network makes the stock unknown. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void orderCountsTheNetworkBesideTheBox(GameTestHelper h) {
+        var controller = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("refinedstorage", "creative_controller"));
+        var cable = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("refinedstorage", "cable"));
+        var store = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("refinedstorage", "1k_storage_block"));
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("refinedstorage") || controller == null || controller == Blocks.AIR || cable == Blocks.AIR || store == Blocks.AIR) {
+            h.succeed();
+            return;
+        }
+        LineMotorBlockEntity motor = line(h);
+        beef(h, new BlockPos(4, 1, 1), 5);
+        h.setBlock(new BlockPos(5, 1, 1), cable);
+        h.setBlock(new BlockPos(6, 1, 1), controller);
+        h.setBlock(new BlockPos(7, 1, 1), store);
+        h.runAfterDelay(60, () -> {
+            int in = RsStock.insert(h.getLevel(), h.absolutePos(new BlockPos(5, 1, 1)), new ItemStack(Items.BEEF), 7);
+            check(in == 7, "the network did not take the seven pieces: " + in);
+            check(motor.addOrder(new ItemStack(Items.BEEF)), "the order was refused");
+            LineMotorBlockEntity.Order order = motor.orders().get(0);
+            check(order.known && order.count == 12, "five in the box and seven in the network make twelve, not " + order.count + " (known " + order.known + ")");
+            motor.countOrders();
+            check(order.count == 12, "counted again it should be twelve again, not " + order.count);
+            h.setBlock(new BlockPos(6, 1, 1), Blocks.AIR);
+        });
+        h.runAfterDelay(120, () -> {
+            motor.countOrders();
+            LineMotorBlockEntity.Order order = motor.orders().get(0);
+            check(!order.known && order.count == 12 && order.producing, "a network that is cut off was taken for an empty one: known " + order.known + ", " + order.count + ", working " + order.producing);
+            h.succeed();
+        });
+    }
+
+    /** Two monitors whose boxes overlap: every cow is counted by one of them, the grabber answers to one, and a place that is as near to one as to the other always belongs to the same. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void monitorsThatOverlapShareNothing(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        LineMonitorBlockEntity south = monitor(h), north = monitor(h, new BlockPos(6, 1, 3));
+        south.toggleHeld(EntityType.COW);
+        north.toggleHeld(EntityType.COW);
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2), new BlockPos(2, 1, 4), new BlockPos(2, 1, 7)}) {
+            h.spawnWithNoFreeWill(EntityType.COW, at);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        h.runAfterDelay(45, () -> {
+            int a = cows(south) == null ? 0 : cows(south).adults(), b = cows(north) == null ? 0 : cows(north).adults();
+            check(a + b == 6 && a > 0 && b > 0, "six cows, each counted once: south " + a + ", north " + b);
+            check(south.grabbers() + north.grabbers() == 1, "one grabber, one monitor it answers to: south " + south.grabbers() + ", north " + north.grabbers());
+            BlockPos between = h.absolutePos(new BlockPos(2, 1, 4)); // as far from the one as from the other
+            LineMonitorBlockEntity first = LineMonitorBlockEntity.owner(h.getLevel(), between);
+            LineMonitorBlockEntity lower = north.getBlockPos().asLong() < south.getBlockPos().asLong() ? north : south;
+            check(first == lower, "of two monitors that are equally near, the one with the lower position owns the place");
+            for (int i = 0; i < 20; i++) {
+                check(LineMonitorBlockEntity.owner(h.getLevel(), between) == first, "the owner of a place changed");
+            }
+            h.succeed();
+        });
+    }
+
+    /** An iron door is the redstone's: the monitor leads nothing through it and does not open it. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void monitorLeavesTheRedstonesDoorShut(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 8; z++) {
+                boolean rim = x == 0 || x == 4 || z == 0 || z == 4 || z == 8;
+                if (rim && !(x == 4 && z == 1) && !(x == 2 && z == 4)) {
+                    h.setBlock(new BlockPos(x, 1, z), Blocks.OAK_FENCE);
+                }
+            }
+        }
+        var door = Blocks.IRON_DOOR.defaultBlockState();
+        h.setBlock(new BlockPos(2, 1, 4), door);
+        h.setBlock(new BlockPos(2, 2, 4), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(1, 1, 6), new BlockPos(3, 1, 6), new BlockPos(1, 1, 7), new BlockPos(3, 1, 7)}) {
+            cows.add(h.spawn(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        LineMonitorBlockEntity monitor = monitor(h);
+        BlockPos at = h.absolutePos(new BlockPos(2, 1, 4));
+        h.onEachTick(() -> check(!h.getLevel().getBlockState(at).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN), "the monitor opened a door that only redstone opens"));
+        h.runAfterDelay(350, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive) && monitor.opened().isEmpty(), "something got through the iron door");
+            h.succeed();
+        });
+    }
+
+    /** The monitor is broken while a gate it opened stands open: the gate is shut. What it holds open is in its save, too. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void monitorThatIsTakenAwayShutsItsGate(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 8; z++) {
+                boolean rim = x == 0 || x == 4 || z == 0 || z == 4 || z == 8;
+                if (rim && !(x == 4 && z == 1)) {
+                    h.setBlock(new BlockPos(x, 1, z), x == 2 && z == 4 ? Blocks.OAK_FENCE_GATE : Blocks.OAK_FENCE);
+                }
+            }
+        }
+        // a gate in the pen's side that stands open by the player's hand, with a fence behind it so that nothing gets out
+        h.setBlock(new BlockPos(4, 1, 6), Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(net.minecraft.world.level.block.FenceGateBlock.FACING, Direction.EAST).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN, true));
+        h.setBlock(new BlockPos(5, 1, 6), Blocks.OAK_FENCE);
+        h.setBlock(new BlockPos(5, 1, 5), Blocks.OAK_FENCE);
+        h.setBlock(new BlockPos(5, 1, 7), Blocks.OAK_FENCE);
+        for (BlockPos at : new BlockPos[]{new BlockPos(1, 1, 6), new BlockPos(3, 1, 6), new BlockPos(1, 1, 7), new BlockPos(3, 1, 7)}) {
+            h.spawn(EntityType.COW, at);
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the hook was refused: " + motor.status());
+        LineMonitorBlockEntity monitor = monitor(h);
+        BlockPos gate = h.absolutePos(new BlockPos(2, 1, 4)), side = h.absolutePos(new BlockPos(4, 1, 6));
+        var open = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
+        boolean[] done = new boolean[1];
+        h.onEachTick(() -> {
+            if (done[0] || !h.getLevel().getBlockState(gate).getValue(open)) {
+                return;
+            }
+            done[0] = true;
+            check(monitor.opened().contains(gate), "the gate is open, and the monitor does not know it opened it");
+            check(java.util.Arrays.stream(monitor.saveWithoutMetadata().getLongArray("Opened")).anyMatch(at -> at == gate.asLong()), "the open gate is not in the monitor's save");
+            h.destroyBlock(new BlockPos(6, 1, 5));
+            check(!h.getLevel().getBlockState(gate).getValue(open), "the monitor went and left its gate open");
+            check(h.getLevel().getBlockState(side).getValue(open), "the monitor shut a gate the player had opened");
+            h.succeed();
+        });
+    }
+
+    /** Four cows behind a fence gate, lineKeep 2: the two that are led get the gate opened, and it is shut again after them. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void monitorOpensTheGateForWhatItLeads(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 8; z++) {
+                boolean rim = x == 0 || x == 4 || z == 0 || z == 4 || z == 8;
+                if (rim && !(x == 4 && z == 1)) { // the chest stands there
+                    h.setBlock(new BlockPos(x, 1, z), x == 2 && z == 4 ? Blocks.OAK_FENCE_GATE : Blocks.OAK_FENCE);
+                }
+            }
+        }
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(1, 1, 6), new BlockPos(3, 1, 6), new BlockPos(1, 1, 7), new BlockPos(3, 1, 7)}) {
+            cows.add(h.spawn(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) == null, "the second hook was refused");
+        LineMonitorBlockEntity monitor = monitor(h);
+        BlockPos gate = h.absolutePos(new BlockPos(2, 1, 4));
+        h.succeedWhen(() -> {
+            long left = cows.stream().filter(net.minecraft.world.entity.LivingEntity::isAlive).count();
+            check(left == 2, left + " cows left, not 2; cows " + cows.stream().map(c -> c.position().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(h.absolutePos(BlockPos.ZERO))) + (c.getNavigation().getPath() == null ? " idle" : " ->" + c.getNavigation().getPath().getTarget().subtract(h.absolutePos(BlockPos.ZERO)) + " node " + c.getNavigation().getPath().getNextNodeIndex() + "/" + c.getNavigation().getPath().getNodeCount() + (c.getNavigation().getPath().canReach() ? " reach" : " short"))).toList() + "; gate " + h.getLevel().getBlockState(gate).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN) + "; line " + motor.status() + "; " + monitor.herds());
+            check(!h.getLevel().getBlockState(gate).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN), "the gate was left open");
+        });
+    }
+
+    /** Four cows under one grabber, and the monitor sends cows to the other: they are left where they are. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void monitorGivesAKindAGrabberOfItsOwn(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        h.setBlock(new BlockPos(5, 5, 2), ModRegistry.LINE_GRABBER.get()); // two blocks clear of the cows
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 1), new BlockPos(1, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) == null, "the second hook was refused");
+        LineMonitorBlockEntity monitor = monitor(h);
+        monitor.toggleLead();
+        monitor.toggleHeld(EntityType.COW); // until the line has found its loop and the monitor its grabbers
+        h.runAfterDelay(30, () -> {
+            monitor.nextRange();
+            while (monitor.range() != 8) {
+                monitor.nextRange();
+            }
+            check(monitor.grabbers() == 2, "the monitor should see both grabbers: " + monitor.grabbers() + ", line " + motor.status());
+            monitor.nextGate(EntityType.COW);
+            var cow = monitor.herds().stream().filter(herd -> herd.type() == EntityType.COW).findFirst().orElseThrow();
+            check(cow.gate() == 1 && h.absolutePos(new BlockPos(5, 5, 2)).equals(cow.gateAt()), "cows should be sent to the nearer grabber: " + cow);
+            monitor.toggleHeld(EntityType.COW);
+        });
+        h.runAfterDelay(350, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a grabber took a kind that belongs to another grabber");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800)
+    public static void monitorKeepsWhatItIsToldTo(GameTestHelper h) {
+        LineMotorBlockEntity motor = line(h);
+        LineMonitorBlockEntity monitor = monitor(h);
+        monitor.toggleLead(); // the cows of this test stand where they are
+        java.util.List<net.minecraft.world.entity.animal.Cow> cows = new java.util.ArrayList<>();
+        for (BlockPos at : new BlockPos[]{new BlockPos(2, 1, 1), new BlockPos(1, 1, 2), new BlockPos(3, 1, 2), new BlockPos(2, 1, 2)}) {
+            cows.add(h.spawnWithNoFreeWill(EntityType.COW, at));
+        }
+        monitor.toggleHeld(EntityType.COW);
+        check(motor.addHook(h.absolutePos(new BlockPos(1, 5, 1))) == null, "the first hook was refused: " + motor.status());
+        check(motor.addHook(h.absolutePos(new BlockPos(5, 5, 3))) == null, "the second hook was refused");
+        h.runAfterDelay(300, () -> {
+            check(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "a kind that is held back was taken");
+            monitor.toggleHeld(EntityType.COW);
+            monitor.changeKeep(EntityType.COW, 1);
+            check(monitor.keepOf(EntityType.COW) == 3, "keep should be 3: " + monitor.keepOf(EntityType.COW));
+        });
+        h.runAfterDelay(750, () -> {
+            long alive = cows.stream().filter(net.minecraft.world.entity.LivingEntity::isAlive).count();
+            check(alive == 3, "three cows were to be kept, alive: " + alive);
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 700)
     public static void lineGrabsSlaughtersAndCutsUp(GameTestHelper h) {
         if (BUTCHERCRAFT) {
@@ -1158,7 +1664,9 @@ public class MachineGameTests {
             check(hopper.used() == LineHopperBlockEntity.SLOTS && arm.blocked(), "a full hopper: used " + hopper.used() + ", arm holding back " + arm.blocked());
             check(nothingOnTheFloor(h), "what a full hopper refused fell on the floor");
         });
-        h.runAfterDelay(140, () -> {
+        // The hopper holds what is still falling and then tries every few ticks, and says so only after waiting: 60 ticks
+        // was within two of that, and passed or failed by the hour the world happened to be at.
+        h.runAfterDelay(180, () -> {
             check(hopper.used() == LineHopperBlockEntity.SLOTS && arm.blocked() && nothingOnTheFloor(h), "a hopper with no way out let its goods go");
             check(hopper.worry() > 0 && hopper.trouble() != null, "a hopper that cannot send says nothing is wrong");
             belt(h, new BlockPos(4, 1, 2), Direction.SOUTH);
@@ -1771,7 +2279,7 @@ public class MachineGameTests {
         h.runAfterDelay(200, () -> {
             check(motor.hooks().get(0).stage == 3, "one arm whose bucket comes back bleeds the cow all three times in one stop, stage " + motor.hooks().get(0).stage);
             check(arm.tool().is(Items.BUCKET) && arm.tool().getCount() == 1, "the bucket should be back in the arm: " + arm.tool());
-            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(8)).isEmpty(), "something fell on the floor");
+            check(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(ORIGIN)).inflate(5)).isEmpty(), "something fell on the floor"); // this plot only: the next test is 11 blocks on
             h.succeed();
         });
     }

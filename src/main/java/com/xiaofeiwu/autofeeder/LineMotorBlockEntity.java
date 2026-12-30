@@ -136,6 +136,180 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
     boolean stockReached() {
         return LineSurvey.fullStore(level, path);
     }
+
+    /**
+     * Why this line takes no new animal at the moment. It is the one answer the grabbers, the herd monitors and the
+     * console go by, so that nothing is led to a line that would not take it. The first reason that holds is given:
+     * what is wrong with the line itself, then the switches from the strongest down, then what the goods say.
+     */
+    public enum Hold { NONE, BROKEN, NO_HOOKS, HALTED, REDSTONE, CLEARING, FULL, BLOCKED, ORDERS }
+
+    public Hold hold() {
+        if (level == null || status != Status.OK) {
+            return Hold.BROKEN;
+        }
+        if (hooks.isEmpty()) {
+            return Hold.NO_HOOKS;
+        }
+        if (halted) {
+            return Hold.HALTED;
+        }
+        if (level.hasNeighborSignal(worldPosition)) {
+            return Hold.REDSTONE;
+        }
+        if (clearing) {
+            return Hold.CLEARING;
+        }
+        if (stockReached()) {
+            return Hold.FULL;
+        }
+        if (ordersMet()) {
+            return Hold.ORDERS;
+        }
+        return blocked() ? Hold.BLOCKED : Hold.NONE;
+    }
+
+    /**
+     * Running out: no new animal is taken, and what hangs on the hooks or waits for one is worked to the end. The
+     * line and the floor under it move on as ever. It stays so until the console says otherwise.
+     */
+    private boolean clearing;
+
+    public boolean clearing() {
+        return clearing;
+    }
+
+    public void setClearing(boolean clearing) {
+        if (this.clearing != clearing) {
+            this.clearing = clearing;
+            setChanged();
+            sync();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ made to order
+
+    /** One product this line keeps in stock. */
+    public static final class Order {
+        public ItemStack sample = ItemStack.EMPTY;
+        public int low = 16, high = 64;
+        /** Whether the line works for it: kept as it is while the stock lies between the two numbers, and saved. */
+        public boolean producing = true;
+        public int count;
+        /** Whether the stock could be read when it was last counted. */
+        public boolean known;
+
+        CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.put("Sample", sample.save(new CompoundTag()));
+            tag.putInt("Low", low);
+            tag.putInt("High", high);
+            tag.putBoolean("Producing", producing);
+            tag.putInt("Count", count);
+            tag.putBoolean("Known", known);
+            return tag;
+        }
+
+        static Order load(CompoundTag tag) {
+            Order order = new Order();
+            order.sample = ItemStack.of(tag.getCompound("Sample"));
+            order.high = LineDemand.high(tag.getInt("Low"), tag.getInt("High"));
+            order.low = LineDemand.low(tag.getInt("Low"), order.high);
+            order.producing = tag.getBoolean("Producing");
+            order.count = tag.getInt("Count");
+            order.known = tag.getBoolean("Known");
+            return order;
+        }
+    }
+
+    private final List<Order> orders = new ArrayList<>();
+
+    public List<Order> orders() {
+        return orders;
+    }
+
+    /** Without orders a line works as it always did. With them it takes on new animals only while one of them is short. */
+    public boolean ordersMet() {
+        if (orders.isEmpty()) {
+            return false;
+        }
+        for (Order order : orders) {
+            if (order.producing) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A new product to keep, by a piece of it; false when it is kept already or there is no room for another. */
+    public boolean addOrder(ItemStack sample) {
+        if (sample.isEmpty() || orders.size() >= LineDemand.MAX) {
+            return false;
+        }
+        for (Order order : orders) {
+            if (ItemStack.isSameItemSameTags(order.sample, sample)) {
+                return false;
+            }
+        }
+        Order order = new Order();
+        order.sample = sample.copyWithCount(1);
+        orders.add(order);
+        countOrders();
+        return true;
+    }
+
+    public void removeOrder(int index) {
+        if (index >= 0 && index < orders.size()) {
+            orders.remove(index);
+            setChanged();
+        }
+    }
+
+    public void changeOrder(int index, boolean upper, int by) {
+        if (index < 0 || index >= orders.size()) {
+            return;
+        }
+        Order order = orders.get(index);
+        if (upper) {
+            order.high = LineDemand.high(order.low, order.high + by);
+        } else {
+            order.low = LineDemand.low(order.low + by, order.high);
+        }
+        countOrders();
+    }
+
+    /** Counts the stock of every product afresh and decides, for each, whether the line works for it. */
+    void countOrders() {
+        if (level == null || level.isClientSide || orders.isEmpty()) {
+            return;
+        }
+        rescan();
+        List<ItemStack> samples = new ArrayList<>();
+        for (Order order : orders) {
+            samples.add(order.sample);
+        }
+        LineStock.Count stock = status == Status.OK ? LineStock.count(level, path, samples) : new LineStock.Count(new int[samples.size()], false);
+        for (int i = 0; i < orders.size(); i++) {
+            Order order = orders.get(i);
+            order.known = stock.known();
+            if (stock.known()) {
+                order.count = stock.pieces()[i];
+            }
+            order.producing = LineDemand.producing(order.producing, order.known, order.count, order.low, order.high);
+        }
+        setChanged();
+    }
+
+    /** What is still in work: animals and carcasses on hooks, and hides that wait for one. */
+    public int inWork() {
+        int n = waiting.size();
+        for (Hook hook : hooks) {
+            if (hook.kind != EMPTY) {
+                n++;
+            }
+        }
+        return n;
+    }
     @Nullable
     private AABB bounds;
     /** The motors that are loaded, by level: how a console finds the line it watches. */
@@ -180,6 +354,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
 
     /** The console's switch: the line stands, and so does the floor under it, every pile where it is. */
     public void setSwitchedOff(boolean off) {
+        if (!off) {
+            clearing = false; // started at the switch: it runs
+        }
         setHalted(off);
         setFloorHeld(off);
     }
@@ -321,6 +498,9 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             fedFloor = true;
             feedFloor();
         }
+        if ((now + worldPosition.asLong()) % 20 == 0) {
+            countOrders();
+        }
         if (moving) {
             if (now - phaseStart >= moveTicks()) {
                 moving = false;
@@ -420,6 +600,19 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             }
             FloorPower.feed(level, worldPosition, null);
         }
+    }
+
+    /** The grabbers on this line, while it is a whole loop. Whether they take anything at the moment is what {@link #hold()} says. */
+    public List<BlockPos> grabbers() {
+        List<BlockPos> out = new ArrayList<>();
+        if (status == Status.OK) {
+            for (BlockPos cell : path) {
+                if (level.isLoaded(cell) && level.getBlockState(cell).getBlock() instanceof LineBlock line && line.kind() == LineBlock.Kind.GRABBER) {
+                    out.add(cell);
+                }
+            }
+        }
+        return out;
     }
 
     /** The motor nearest to this place, no further than {@code reach} blocks; null when there is none. */
@@ -605,6 +798,8 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         // Small animals may pass under a low roof where a cow cannot.
         Pen[] pens = new Pen[2];
         boolean[] scanned = new boolean[2];
+        // a herd monitor that has this grabber in its range decides for the whole range; without one, the pen is what counts
+        LineMonitorBlockEntity monitor = LineMonitorBlockEntity.covering(level, cell);
         for (Animal animal : level.getEntitiesOfClass(Animal.class, below, a -> a.isAlive() && !a.isBaby() && !spared(a))) {
             if (best != null && animal.distanceToSqr(from) >= best.distanceToSqr(from)) {
                 continue;
@@ -616,12 +811,18 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
             }
             Pen its = pens[kind];
             if (its == null || !its.holds(animal)) continue;
+            if (monitor != null) {
+                if (monitor.spares(animal, cell)) {
+                    best = animal;
+                }
+                continue;
+            }
             int ofItsKind = level.getEntitiesOfClass(Animal.class, reach, a -> a.isAlive() && !a.isBaby() && a.getType() == animal.getType() && !spared(a) && its.holds(a)).size();
             if (ofItsKind > FeederConfig.LINE_KEEP.get()) {
                 best = animal;
             }
         }
-        if (best == null || stockReached()) {
+        if (best == null || clearing || stockReached() || ordersMet()) {
             return;
         }
         CompoundTag saved = new CompoundTag();
@@ -971,6 +1172,19 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         } else if (level.hasNeighborSignal(worldPosition)) {
             out.add(new Row(1, new ItemStack(net.minecraft.world.item.Items.REDSTONE), Component.translatable("info.autofeeder.line.stopped")));
         }
+        for (Order order : orders) {
+            Component name = order.sample.getHoverName();
+            out.add(new Row(order.known ? 0 : 1, order.sample.copy(), !order.known
+                    ? Component.translatable(order.producing ? "report.autofeeder.order_unknown_on" : "report.autofeeder.order_unknown_off", name)
+                    : Component.translatable(order.producing ? "report.autofeeder.order_on" : "report.autofeeder.order_off", name, order.count, order.low, order.high)));
+        }
+        if (ordersMet()) {
+            out.add(new Row(0, new ItemStack(net.minecraft.world.item.Items.CHEST), Component.translatable("report.autofeeder.orders_met")));
+        }
+        if (clearing && !halted) {
+            int left = inWork();
+            out.add(new Row(1, new ItemStack(net.minecraft.world.item.Items.HOPPER), left == 0 ? Component.translatable("report.autofeeder.cleared") : Component.translatable("report.autofeeder.clearing", left)));
+        }
         boolean grabber = false, blade = false;
         List<Row> stations = new ArrayList<>();
         java.util.Set<BlockPos> seen = new java.util.HashSet<>();
@@ -1140,6 +1354,8 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
                 out.add(Component.translatable("info.autofeeder.line.halted").withStyle(ChatFormatting.RED));
             } else if (level != null && level.hasNeighborSignal(worldPosition)) {
                 out.add(Component.translatable("info.autofeeder.line.stopped").withStyle(ChatFormatting.RED));
+            } else if (clearing) {
+                out.add(Component.translatable(inWork() == 0 ? "report.autofeeder.cleared" : "report.autofeeder.clearing", inWork()).withStyle(ChatFormatting.YELLOW));
             }
         }
         out.add(Component.translatable("info.autofeeder.line.motor_hint").withStyle(ChatFormatting.DARK_GRAY));
@@ -1164,6 +1380,12 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         tag.putInt("Step", step);
         tag.putBoolean("Moving", moving);
         tag.putBoolean("Halted", halted);
+        tag.putBoolean("Clearing", clearing);
+        ListTag kept = new ListTag();
+        for (Order order : orders) {
+            kept.add(order.save());
+        }
+        tag.put("Orders", kept);
         tag.putBoolean("FloorHeld", floorHeld);
         tag.putBoolean("Pending", pending);
         tag.putLong("PhaseStart", phaseStart);
@@ -1189,6 +1411,15 @@ public class LineMotorBlockEntity extends BlockEntity implements InfoSource {
         step = tag.getInt("Step");
         moving = tag.getBoolean("Moving");
         halted = tag.getBoolean("Halted");
+        clearing = tag.getBoolean("Clearing");
+        orders.clear();
+        ListTag kept = tag.getList("Orders", Tag.TAG_COMPOUND);
+        for (int i = 0; i < kept.size() && i < LineDemand.MAX; i++) {
+            Order order = Order.load(kept.getCompound(i));
+            if (!order.sample.isEmpty()) {
+                orders.add(order);
+            }
+        }
         // a line stopped at a console before the floor followed the switch: the floor stands with it from now on
         floorHeld = halted && (!tag.contains("FloorHeld") || tag.getBoolean("FloorHeld"));
         pending = tag.getBoolean("Pending");

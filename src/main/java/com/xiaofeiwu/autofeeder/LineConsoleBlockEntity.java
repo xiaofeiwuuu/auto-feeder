@@ -30,6 +30,9 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
     private boolean found;
     private boolean muted;
     private boolean halted;
+    private boolean clearing;
+    /** The orders of the line this console watches, as the screen shows them. */
+    private List<LineMotorBlockEntity.Order> orders = List.of();
     /** The motor this console was told to watch; null: the nearest. */
     @org.jetbrains.annotations.Nullable
     private BlockPos bound;
@@ -116,6 +119,66 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
         return halted;
     }
 
+    public boolean clearing() {
+        return clearing;
+    }
+
+    public List<LineMotorBlockEntity.Order> orders() {
+        return orders;
+    }
+
+    /** What the screen's order page asks: a new order by what the player holds, one taken away, or a limit moved. */
+    public void order(net.minecraft.world.entity.player.Player player, int action, int index, int by) {
+        LineMotorBlockEntity motor = motor();
+        if (motor == null) {
+            player.displayClientMessage(Component.translatable("report.autofeeder.no_line", REACH), true);
+            return;
+        }
+        switch (action) {
+            case LineNet.ORDER_ADD -> {
+                ItemStack held = player.getMainHandItem();
+                if (held.isEmpty()) {
+                    player.displayClientMessage(Component.translatable("message.autofeeder.order.hold_one"), true);
+                } else if (!motor.addOrder(held)) {
+                    player.displayClientMessage(Component.translatable(motor.orders().size() >= LineDemand.MAX ? "message.autofeeder.order.no_room" : "message.autofeeder.order.there", LineDemand.MAX), true);
+                }
+            }
+            case LineNet.ORDER_REMOVE -> motor.removeOrder(index);
+            case LineNet.ORDER_LOW -> motor.changeOrder(index, false, by);
+            case LineNet.ORDER_HIGH -> motor.changeOrder(index, true, by);
+            default -> {
+            }
+        }
+        serverTick();
+    }
+
+    /**
+     * Running the line out, or back to work. From a line that stands at the switch it is the way to empty it: the
+     * line starts, takes nothing new, and finishes what hangs on it.
+     */
+    public void toggleClearing(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.player.Player player) {
+        LineMotorBlockEntity motor = motor();
+        if (motor == null) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable("report.autofeeder.no_line", REACH), true);
+            }
+            return;
+        }
+        boolean to = motor.halted() || !motor.clearing();
+        if (motor.halted()) {
+            motor.setSwitchedOff(false);
+        }
+        motor.setClearing(to);
+        halted = motor.halted();
+        clearing = motor.clearing();
+        level.setBlock(worldPosition, getBlockState().setValue(LineConsoleBlock.ON, !halted), Block.UPDATE_ALL);
+        level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.6F, clearing ? 0.6F : 0.7F);
+        if (player != null) {
+            player.displayClientMessage(Component.translatable(clearing ? "message.autofeeder.console.line_clearing" : "message.autofeeder.console.line_started"), true);
+        }
+        tell();
+    }
+
     /** The knife switch: stops the line this console watches, or starts it again. */
     public void toggleLine(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.player.Player player) {
         LineMotorBlockEntity motor = motor();
@@ -127,6 +190,7 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
         }
         motor.setSwitchedOff(!motor.halted());
         halted = motor.halted();
+        clearing = motor.clearing();
         level.setBlock(worldPosition, getBlockState().setValue(LineConsoleBlock.ON, !halted), Block.UPDATE_ALL);
         level.playSound(null, worldPosition, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.6F, halted ? 0.5F : 0.7F);
         level.playSound(null, worldPosition, halted ? SoundEvents.BEACON_DEACTIVATE : SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 0.5F, 1.4F);
@@ -166,6 +230,8 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
         title = found ? motor.title() : Component.translatable("report.autofeeder.no_line", REACH);
         rows = found ? motor.report() : List.of();
         halted = found && motor.halted();
+        clearing = found && motor.clearing();
+        orders = found ? List.copyOf(motor.orders()) : List.of();
         boolean alarm = worst() >= 2;
         BlockState now_ = getBlockState();
         if (now_.getValue(BlockStateProperties.LIT) != alarm || now_.getValue(LineConsoleBlock.ON) == halted) {
@@ -218,6 +284,12 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
         tag.putBoolean("Found", found);
         tag.putBoolean("Muted", muted);
         tag.putBoolean("Halted", halted);
+        tag.putBoolean("Clearing", clearing);
+        ListTag kept = new ListTag();
+        for (LineMotorBlockEntity.Order order : orders) {
+            kept.add(order.save());
+        }
+        tag.put("Orders", kept);
         tag.putInt("Lines", lines);
         tag.putInt("Index", index);
         ListTag list = new ListTag();
@@ -252,6 +324,13 @@ public class LineConsoleBlockEntity extends BlockEntity implements InfoSource {
             title = read == null ? Component.empty() : read;
             found = tag.getBoolean("Found");
             halted = tag.getBoolean("Halted");
+            clearing = tag.getBoolean("Clearing");
+            List<LineMotorBlockEntity.Order> kept = new ArrayList<>();
+            ListTag savedOrders = tag.getList("Orders", Tag.TAG_COMPOUND);
+            for (int i = 0; i < savedOrders.size(); i++) {
+                kept.add(LineMotorBlockEntity.Order.load(savedOrders.getCompound(i)));
+            }
+            orders = kept;
             lines = tag.getInt("Lines");
             index = tag.getInt("Index");
             List<LineMotorBlockEntity.Row> list = new ArrayList<>();

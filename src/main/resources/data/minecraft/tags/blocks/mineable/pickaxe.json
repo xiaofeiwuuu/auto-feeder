@@ -26,6 +26,7 @@
     "autofeeder:line_belt",
     "autofeeder:line_sorter",
     "autofeeder:line_bottler",
-    "autofeeder:line_fridge"
+    "autofeeder:line_fridge",
+    "autofeeder:line_monitor"
   ]
 }

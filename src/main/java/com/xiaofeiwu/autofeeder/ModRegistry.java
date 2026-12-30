@@ -124,6 +124,11 @@ public final class ModRegistry {
             () -> new BlockItem(LINE_BOTTLER.get(), new Item.Properties()));
     public static final RegistryObject<BlockEntityType<LineBottlerBlockEntity>> LINE_BOTTLER_BE = BLOCK_ENTITIES.register("line_bottler",
             () -> BlockEntityType.Builder.of(LineBottlerBlockEntity::new, LINE_BOTTLER.get()).build(null));
+    public static final RegistryObject<Block> LINE_MONITOR = BLOCKS.register("line_monitor", () -> new LineMonitorBlock(floorProps()));
+    public static final RegistryObject<Item> LINE_MONITOR_ITEM = ITEMS.register("line_monitor",
+            () -> new BlockItem(LINE_MONITOR.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<LineMonitorBlockEntity>> LINE_MONITOR_BE = BLOCK_ENTITIES.register("line_monitor",
+            () -> BlockEntityType.Builder.of(LineMonitorBlockEntity::new, LINE_MONITOR.get()).build(null));
     public static final RegistryObject<Block> LINE_FRIDGE = BLOCKS.register("line_fridge", () -> new LineFridgeBlock(floorProps()));
     public static final RegistryObject<Item> LINE_FRIDGE_ITEM = ITEMS.register("line_fridge",
             () -> new BlockItem(LINE_FRIDGE.get(), new Item.Properties()));
@@ -268,6 +273,7 @@ public final class ModRegistry {
             event.accept(LINE_HOOK);
             event.accept(LINE_WRENCH);
             event.accept(LINE_CONSOLE_ITEM);
+            event.accept(LINE_MONITOR_ITEM);
             event.accept(LINE_TANK_ITEM);
             event.accept(LINE_BENCH_ITEM);
             event.accept(LINE_GRINDER_ITEM);

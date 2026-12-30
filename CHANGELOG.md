@@ -2,6 +2,14 @@
 
 ## 0.2 — 改名为懒人农场 / Renamed to Lazy Farm
 
+- 0.2.45（未发布）：**按需生产**——流水线控制台多一页「订单」：拿着产物点「加订单」，设下限和上限；库存低于下限开始生产，到上限就不再抓新的，中间保持原状态，存档保留。库存数的是这条线下游的箱子、冷藏柜等容器（大箱只数一次），装了 Refined Storage 时连网络一起数；库存读不到时不当成零。一条线最多 4 张订单，全部够了才停抓。 / Orders on the console: a line works while a product is under its lower number and takes nothing new once all are at their upper one.
+- 0.2.45（未发布）：**控制台区分急停和清线**——急停整条线原地停住；清线不再抓新的，把挂着的做完。两条吊轨共用的地面线，只有喂它的线都停了且自己没有红石信号才停。 / The console tells an emergency stop from clearing the line; a floor line shared by two lines stops only when both do.
+- 0.2.45（未发布）：**牧场监控台更可靠**——指定的入口失效时这种动物暂停引导和抓取，不改走别处，入口恢复后自动继续；两台监控范围重叠时每只动物只归最近的一台；满仓、堵塞、停机、清线、订单已够时不再把动物往门口领，面板直接写「等：原因」，悬停看入口位置。开门只开被引导动物路上的那几扇，不碰铁门和被红石控制的门，拆掉监控台会把它开的门关上。 / The herd monitor waits when the grabber a kind was given is gone, shares nothing with a monitor beside it, leads nothing to a line that takes nothing, and says why.
+- 修正：挤奶机、剪毛机这类站台机器叫动物时，刚好在半空中（在跳）的那只不再被当成「被栅栏隔开」而晾上半分钟。 / Fixed: an animal in mid-air was taken for fenced off and left alone for half a minute.
+- 0.2.44：牧场监控台**自动开门**——范围内的栅栏门和门会为被引导的动物打开，走过去就关上；没被引导的动物不给开。面板底部多一个开关。 / The herd monitor opens fence gates and doors for the animals it leads, and shuts them behind.
+- 0.2.43：牧场监控台可以**给每种动物指定入口**——面板每行多一个「入口」按钮，默认「最近」，点一下指定它去哪个抓取夹；指定后只有那个夹子抓这种动物。 / The herd monitor can give each kind a grabber of its own.
+- 0.2.42：牧场监控台的引导距离从 14 格放到 64 格，并且领到抓取夹正下方的地面（可以比来路低），用来把开放牧场的动物沿通道领进厂房里的待宰栏。 / The herd monitor leads from up to 64 blocks, down to the floor right under the grabber.
+- 0.2.41：**牧场监控台**（新方块）——每秒清点周围的动物，面板上逐种显示成年 / 幼崽数量；监控半径 8 / 16 / 24 / 32 格可调。范围内的抓取夹改听它的：按整个监控范围而不是各自那一栏来数，每种动物留几只单独设，也可以设成一只都不抓。开着「引导」时，多出来的成年动物会被领到最近的抓取夹下面。适合不分栏的散养牧场；没放监控台的产线行为不变。 / Herd monitor: counts the animals in a radius, lets you set how many of each kind to keep, and walks the spare ones under the grabbers in its range.
 - 0.2.40：**准星信息面板变小**——长句自动换行，不再横跨整个屏幕盖住准星；灰色的操作说明平时收起，潜行时才显示（标题后有「潜行看操作」提示，装了 Jade 也一样）；界面缩放 4 以上时面板按小一到两档绘制；传送带等的停机提示缩成一句。 / The look-at panel wraps long lines, shows how-to-use lines only while sneaking, and draws smaller on large GUI scales.
 - 0.2.39：**地面线默认不转，一个红石信号开整条线**——接料斗、传送带、分拣机、灌装机放下后不再自己转。一条连着的线上任意一格接到红石信号（旁边放个拉杆就行），整条线一起运转，撤掉信号整条停；没连上的线互不影响。接在吊轨加工臂下面的线不用另接，跟着控制台开停：拉下闸刀这条线下游的地面物流一起停住，货留在原位，开线后接着走。**升级注意**：旧存档里不接吊轨的独立带子线要补一个拉杆才会转；以前「红石信号 = 停」的用法反过来了。 / Floor lines stand still until a redstone signal at any one block runs the whole joined line; a line under an overhead line follows its console.
 - 0.2.39：**接料斗缓存从 4 格加到 10 格**，一次出七八种产物的工位（取内脏、分割）不再把余料憋在加工臂上报警。旧存档里的接料斗自动变成 10 格，里面的货不动。 / The line hopper holds 10 piles instead of 4.
