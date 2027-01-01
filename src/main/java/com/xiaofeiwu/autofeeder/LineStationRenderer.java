@@ -104,6 +104,13 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
                     default -> stroke * 20;
                 };
                 double upper = 0.46, fore = 0.43;
+                // drawn for an arm on the east side, and turned to the side it is on
+                BlockState unit = station.getBlockState();
+                float turned = unit.hasProperty(LineUnitBlock.FACING) ? 270 - unit.getValue(LineUnitBlock.FACING).toYRot() : 0;
+                pose.pushPose();
+                pose.translate(0.5, 0, 0.5);
+                pose.mulPose(Axis.YP.rotationDegrees(turned));
+                pose.translate(-0.5, 0, -0.5);
                 pose.pushPose();
                 pose.translate(0.825, BODY - 0.07, 0.5);
                 if (name.equals("bone_saw")) pose.translate(0, 0, stroke * 0.14);
@@ -130,7 +137,8 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
                     }
                 }
                 pose.popPose();
-                delivery(station, partialTick, pose, buffers, light);
+                delivery(station, partialTick, pose, buffers, light, turned);
+                pose.popPose();
             }
             default -> {
             }
@@ -145,7 +153,7 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
         return t * t * (3 - 2 * t);
     }
 
-    private static void delivery(LineStationBlockEntity station, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+    private static void delivery(LineStationBlockEntity station, float partial, PoseStack pose, MultiBufferSource buffers, int light, float turned) {
         float t = station.flight(partial);
         if (t < 0 || t >= 1 || station.distance() < 1) return;
         float end = 1 - station.distance() - 0.23F;
@@ -178,7 +186,7 @@ public class LineStationRenderer implements BlockEntityRenderer<LineStationBlock
             float size = (hide ? 0.32F : 0.66F) * (1 - smooth((t - 0.82F) / 0.18F));
             if (hide) {
                 float yaw = Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
-                pose.mulPose(Axis.YP.rotationDegrees(180 - yaw + 24 * arc));
+                pose.mulPose(Axis.YP.rotationDegrees(180 - yaw - turned + 24 * arc)); // towards the camera, whichever way the arm is turned
                 pose.mulPose(Axis.ZP.rotationDegrees(32 - 110 * t));
                 pose.mulPose(Axis.XP.rotationDegrees(72));
                 pose.scale(size, size, size);

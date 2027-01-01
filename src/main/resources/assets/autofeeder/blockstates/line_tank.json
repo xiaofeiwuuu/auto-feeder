@@ -1,7 +1,59 @@
 {
-  "multipart": [
-    { "apply": { "model": "autofeeder:block/line_tank_shell" } },
-    { "when": { "top": "true" }, "apply": { "model": "autofeeder:block/line_tank_mouth" } },
-    { "when": { "bottom": "true" }, "apply": { "model": "autofeeder:block/line_tank_base" } }
-  ]
+ "multipart": [
+  {
+   "when": {
+    "axis": "z"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_tank_shell"
+   }
+  },
+  {
+   "when": {
+    "axis": "x"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_tank_shell",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "top": "true",
+    "axis": "z"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_tank_mouth"
+   }
+  },
+  {
+   "when": {
+    "top": "true",
+    "axis": "x"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_tank_mouth",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "bottom": "true",
+    "axis": "z"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_tank_base"
+   }
+  },
+  {
+   "when": {
+    "bottom": "true",
+    "axis": "x"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_tank_base",
+    "y": 90
+   }
+  }
+ ]
 }

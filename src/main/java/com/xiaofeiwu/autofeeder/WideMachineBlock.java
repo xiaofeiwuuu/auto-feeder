@@ -146,8 +146,10 @@ public class WideMachineBlock extends TallMachineBlock {
                 level.levelEvent(player, 2001, p, Block.getId(there));
             }
         };
-        others(home, state.setValue(PART, Part.FOOT).setValue(LAYER, Layer.LOWER).setValue(SIDE, false), (p, s) -> clear.accept(p));
+        // The home cell goes first. Taking a cell away makes its neighbours fall apart by themselves, and those
+        // drop what their loot table gives: were the home cell still standing then, the machine would drop twice.
         clear.accept(home);
+        others(home, state.setValue(PART, Part.FOOT).setValue(LAYER, Layer.LOWER).setValue(SIDE, false), (p, s) -> clear.accept(p));
         for (BlockPos p : BlockPos.betweenClosed(home.offset(-1, 1, -1), home.offset(1, 1, 1))) { // and what an older one left above
             if (!tall && level.getBlockState(p).is(this) && level.getBlockState(p).getValue(LAYER) == Layer.UPPER) {
                 level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);

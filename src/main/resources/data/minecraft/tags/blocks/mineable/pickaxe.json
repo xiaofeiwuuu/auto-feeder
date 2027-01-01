@@ -6,6 +6,7 @@
     "autofeeder:shearer",
     "autofeeder:milker",
     "autofeeder:egg_collector",
+    "autofeeder:incubator",
     "autofeeder:fisher",
     "autofeeder:trash_can",
     "autofeeder:auto_door",

@@ -66,7 +66,7 @@ public class LineBlock extends BaseEntityBlock {
         builder.add(PipeBlock.NORTH, PipeBlock.EAST, PipeBlock.SOUTH, PipeBlock.WEST);
     }
 
-    private static BooleanProperty side(Direction d) {
+    static BooleanProperty side(Direction d) {
         return PipeBlock.PROPERTY_BY_DIRECTION.get(d);
     }
 
@@ -149,8 +149,17 @@ public class LineBlock extends BaseEntityBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         ItemStack held = player.getItemInHand(hand);
+        if (held.getItem() instanceof net.minecraft.world.item.BlockItem) {
+            return InteractionResult.PASS; // the line is being built on: a rail in the hand is a rail to put up, standing or sneaking
+        }
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
+        }
+        if (kind != Kind.MOTOR && held.isEmpty() && player.isShiftKeyDown() && state.hasProperty(LineUnitBlock.FACING)) {
+            if (player.mayBuild()) {
+                LineUnitBlock.turn(level, pos, player);
+            }
+            return InteractionResult.CONSUME;
         }
         if (held.is(ModRegistry.LINE_HOOK.get())) {
             LineMotorBlockEntity motor = motorOf(level, pos);

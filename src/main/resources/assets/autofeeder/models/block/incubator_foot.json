@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "wood": "autofeeder:block/nest_wood",
+    "brass": "autofeeder:block/nest_brass",
+    "straw": "autofeeder:block/nest_straw",
+    "panel": "autofeeder:block/nest_panel",
+    "glass": "autofeeder:block/farm_glass",
+    "lid": "autofeeder:block/nest_lid",
+    "lamp": "autofeeder:block/line_lamp_off",
+    "particle": "autofeeder:block/nest_wood"
+  },
+  "elements": [
+    {"from": [0, 0, 0], "to": [16, 3, 16], "faces": {"south": {"texture": "#wood", "uv": [0, 13, 16, 16]}, "west": {"texture": "#wood", "uv": [0, 13, 16, 16]}, "up": {"texture": "#wood", "uv": [0, 0, 16, 16]}, "down": {"texture": "#wood", "uv": [0, 0, 16, 16]}}},
+    {"from": [1, 3, 0], "to": [16, 4.5, 15], "faces": {"south": {"texture": "#straw", "uv": [1, 11.5, 16, 13]}, "west": {"texture": "#straw", "uv": [0, 11.5, 15, 13]}, "up": {"texture": "#straw", "uv": [1, 0, 16, 15]}}},
+    {"from": [0.3, 3, 0], "to": [0.7, 13, 14.5], "faces": {"west": {"texture": "#glass", "uv": [0, 0, 16, 16]}, "east": {"texture": "#glass", "uv": [0, 0, 16, 16]}}},
+    {"from": [0, 3, 14.5], "to": [1.5, 13, 16], "faces": {"north": {"texture": "#brass", "uv": [14.5, 3, 16, 13]}, "south": {"texture": "#brass", "uv": [0, 3, 1.5, 13]}, "west": {"texture": "#brass", "uv": [14.5, 3, 16, 13]}, "east": {"texture": "#brass", "uv": [0, 3, 1.5, 13]}}},
+    {"from": [15.25, 3, 14.5], "to": [16, 13, 16], "faces": {"north": {"texture": "#brass", "uv": [0, 3, 0.75, 13]}, "south": {"texture": "#brass", "uv": [15.25, 3, 16, 13]}, "west": {"texture": "#brass", "uv": [14.5, 3, 16, 13]}}},
+    {"from": [1.5, 3, 15], "to": [16, 5, 15.8], "faces": {"north": {"texture": "#brass", "uv": [0, 11, 14.5, 13]}, "south": {"texture": "#brass", "uv": [1.5, 11, 16, 13]}, "west": {"texture": "#brass", "uv": [15, 11, 15.8, 13]}, "up": {"texture": "#brass", "uv": [1.5, 15, 16, 15.8]}}},
+    {"from": [1.5, 11.8, 15.1], "to": [16, 13, 15.8], "faces": {"north": {"texture": "#brass", "uv": [0, 3, 14.5, 4.199999999999999]}, "south": {"texture": "#brass", "uv": [1.5, 3, 16, 4.199999999999999]}, "west": {"texture": "#brass", "uv": [15.1, 3, 15.8, 4.199999999999999]}, "down": {"texture": "#brass", "uv": [1.5, 0.1999999999999993, 16, 0.9000000000000004]}}},
+    {"from": [0, 13, 0], "to": [16, 15, 16], "faces": {"south": {"texture": "#wood", "uv": [0, 1, 16, 3]}, "west": {"texture": "#wood", "uv": [0, 1, 16, 3]}, "up": {"texture": "#lid", "uv": [0, 0, 16, 16]}, "down": {"texture": "#wood", "uv": [0, 0, 16, 16]}}},
+    {"from": [10, 15, 0], "to": [16, 16, 6], "faces": {"south": {"texture": "#brass", "uv": [10, 0, 16, 1]}, "west": {"texture": "#brass", "uv": [0, 0, 6, 1]}, "up": {"texture": "#brass", "uv": [10, 0, 16, 6]}}},
+    {"from": [11.5, 15.2, 0], "to": [16, 16.05, 4.5], "faces": {"south": {"texture": "#lamp", "uv": [3, 7, 13, 8]}, "west": {"texture": "#lamp", "uv": [3, 7, 13, 8]}, "up": {"texture": "#lamp", "uv": [2.0, 8.0, 8.0, 14.0]}}}
+  ]
+}

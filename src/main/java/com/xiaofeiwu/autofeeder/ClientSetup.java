@@ -42,6 +42,9 @@ public final class ClientSetup {
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModRegistry.SEAT.get(), NoopRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.FISHER_BE.get(), FisherRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.INCUBATOR_BE.get(), IncubatorRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.TROUGH_BE.get(), FeedTroughRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.TROUGH_LONG_BE.get(), FeedTroughRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.SLIDING_DOOR_BE.get(), SlidingDoorRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.ROLLER_SHUTTER_BE.get(), RollerShutterRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.LINE_MOTOR_BE.get(), LineRenderer::new);

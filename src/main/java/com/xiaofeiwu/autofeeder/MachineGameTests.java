@@ -1156,7 +1156,8 @@ public class MachineGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 800)
+    // a batch of its own: the monitor counts the cows of the tests that stand next to this one, too
+    @GameTest(template = "empty", batch = "floor43", timeoutTicks = 800)
     public static void monitorKeepsWhatItIsToldTo(GameTestHelper h) {
         LineMotorBlockEntity motor = line(h);
         LineMonitorBlockEntity monitor = monitor(h);
@@ -3003,5 +3004,380 @@ public class MachineGameTests {
         fridge.setStockLimit(0);
         check(!motor.stockReached(), "off switch ignored");
         h.succeed();
+    }
+
+    /** What the game does with a right click: the block first, and the thing in the hand when the block lets it by. */
+    private static void rightClick(GameTestHelper h, Player player, BlockPos abs, Direction face) {
+        var level = h.getLevel();
+        var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(abs).relative(face, 0.5), face, abs, false);
+        ItemStack held = player.getMainHandItem();
+        boolean skipBlock = player.isShiftKeyDown() && !held.isEmpty();
+        if (!skipBlock && level.getBlockState(abs).use(level, player, InteractionHand.MAIN_HAND, hit).consumesAction()) {
+            return;
+        }
+        if (!held.isEmpty()) {
+            held.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        }
+    }
+
+    private static void stand(Player player, BlockPos abs, double dx, double dz, Direction look) {
+        player.setPos(abs.getX() + 0.5 + dx, abs.getY() - 3, abs.getZ() + 0.5 + dz);
+        player.setYRot(look.toYRot());
+        player.setShiftKeyDown(false);
+    }
+
+    @GameTest(template = "empty", batch = "floor38")
+    public static void railsGoUpOneAfterAnotherWithoutSneaking(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos first = h.absolutePos(new BlockPos(1, 4, 2));
+        level.setBlockAndUpdate(first, ModRegistry.LINE_RAIL.get().defaultBlockState());
+        Player player = h.makeMockPlayer();
+        stand(player, first, 0, 2, Direction.NORTH);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_RAIL_ITEM.get(), 8));
+        rightClick(h, player, first, Direction.EAST);
+        check(level.getBlockState(first.east()).is(ModRegistry.LINE_RAIL.get()), "a rail in the hand was not put up against a rail");
+        rightClick(h, player, first.east(), Direction.EAST);
+        check(level.getBlockState(first.east(2)).is(ModRegistry.LINE_RAIL.get()), "the second rail was not put up");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_MOTOR_ITEM.get()));
+        rightClick(h, player, first.east(2), Direction.EAST);
+        check(level.getBlockState(first.east(3)).is(ModRegistry.LINE_MOTOR.get()), "a motor in the hand was not put up against a rail");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_RAIL_ITEM.get(), 8));
+        rightClick(h, player, first.east(3), Direction.EAST);
+        check(level.getBlockState(first.east(4)).is(ModRegistry.LINE_RAIL.get()), "a rail in the hand was not put up against a motor");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_ARM_ITEM.get()));
+        rightClick(h, player, first.east(4), Direction.EAST);
+        check(level.getBlockState(first.east(5)).is(ModRegistry.LINE_ARM.get()), "an arm in the hand was not put up against a rail");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_RAIL_ITEM.get(), 8));
+        rightClick(h, player, first.east(5), Direction.EAST);
+        check(level.getBlockState(first.east(6)).is(ModRegistry.LINE_RAIL.get()), "a rail in the hand became the arm's tool instead of going up");
+        check(((LineStationBlockEntity) level.getBlockEntity(first.east(5))).tool().isEmpty(), "the arm took the rail for a tool");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "floor38")
+    public static void stationsFaceTheSideTheyArePutUpFrom(GameTestHelper h) {
+        var level = h.getLevel();
+        var facing = LineUnitBlock.FACING;
+        check(ModRegistry.LINE_ARM.get().defaultBlockState().getValue(facing) == Direction.EAST, "an arm from an old save would not be on the east side");
+        check(ModRegistry.LINE_GRABBER.get().defaultBlockState().getValue(facing) == Direction.NORTH, "a grabber from an old save would not face north");
+        BlockPos west = h.absolutePos(new BlockPos(1, 4, 2)), at = west.east();
+        level.setBlockAndUpdate(west, ModRegistry.LINE_RAIL.get().defaultBlockState());
+        level.setBlockAndUpdate(at.east(), ModRegistry.LINE_RAIL.get().defaultBlockState());
+        Player player = h.makeMockPlayer();
+        Block[] units = {ModRegistry.LINE_ARM.get(), ModRegistry.LINE_GRABBER.get(), ModRegistry.LINE_BLADE.get(), ModRegistry.LINE_MOTOR.get()};
+        for (Block unit : units) { // rails east and west of it: the front goes to the side the player is on
+            for (Direction side : new Direction[]{Direction.SOUTH, Direction.NORTH}) {
+                stand(player, at, 0, side.getStepZ() * 2, side.getOpposite());
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(unit));
+                rightClick(h, player, west, Direction.EAST);
+                check(level.getBlockState(at).is(unit), unit + " was not put up");
+                check(level.getBlockState(at).getValue(facing) == side, unit + " put up from the " + side + " faces " + level.getBlockState(at).getValue(facing));
+                level.removeBlock(at, false);
+            }
+            stand(player, at, -3, 0, Direction.EAST); // from under the rails, looking along them: still not in their way
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(unit));
+            rightClick(h, player, west, Direction.EAST);
+            check(level.getBlockState(at).getValue(facing) == Direction.SOUTH, unit + " put up from under the rails faces " + level.getBlockState(at).getValue(facing));
+            level.removeBlock(at, false);
+        }
+        // put up before its rails: it steps aside when one is run into its front, and only then
+        BlockPos lone = h.absolutePos(new BlockPos(2, 4, 5));
+        stand(player, lone, 3, 0, Direction.WEST);
+        level.setBlockAndUpdate(lone.below(), net.minecraft.world.level.block.Blocks.GLASS.defaultBlockState());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_ARM.get()));
+        rightClick(h, player, lone.below(), Direction.UP);
+        check(level.getBlockState(lone).getValue(facing) == Direction.EAST, "an arm with no rails does not face the player: " + level.getBlockState(lone).getValue(facing));
+        level.setBlockAndUpdate(lone.east(), ModRegistry.LINE_RAIL.get().defaultBlockState());
+        check(level.getBlockState(lone).getValue(facing) == Direction.SOUTH, "the arm stayed in the way of the rail run into it: " + level.getBlockState(lone).getValue(facing));
+        level.setBlockAndUpdate(lone.west(), ModRegistry.LINE_RAIL.get().defaultBlockState());
+        check(level.getBlockState(lone).getValue(facing) == Direction.SOUTH, "a rail on another side turned the arm");
+        // turned by hand: a sneaking empty hand, and the wrench
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setShiftKeyDown(true);
+        rightClick(h, player, lone, Direction.SOUTH);
+        check(level.getBlockState(lone).getValue(facing) == Direction.WEST, "a sneaking empty hand did not turn the arm");
+        LineUnitBlock.turn(level, lone, player);
+        check(level.getBlockState(lone).getValue(facing) == Direction.NORTH, "turn() did not turn the arm");
+        check(level.getBlockState(lone).getValue(net.minecraft.world.level.block.PipeBlock.EAST) && level.getBlockState(lone).getValue(net.minecraft.world.level.block.PipeBlock.WEST), "turning the arm lost its rails");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "floor38")
+    public static void tanksTurnTogetherAndStackWithoutSneaking(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos floor = h.absolutePos(new BlockPos(2, 1, 2)), low = floor.above();
+        level.setBlockAndUpdate(floor, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        check(ModRegistry.LINE_TANK.get().defaultBlockState().getValue(LineTankBlock.AXIS) == Direction.Axis.Z, "a tank from an old save would be turned");
+        Player player = h.makeMockPlayer();
+        stand(player, low, -3, 0, Direction.EAST);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistry.LINE_TANK.get(), 4));
+        rightClick(h, player, floor, Direction.UP);
+        check(level.getBlockState(low).is(ModRegistry.LINE_TANK.get()), "the tank was not put down");
+        check(level.getBlockState(low).getValue(LineTankBlock.AXIS) == Direction.Axis.X, "the tank's tap does not point at the player");
+        stand(player, low, 0, 3, Direction.NORTH);
+        rightClick(h, player, low, Direction.UP);
+        check(level.getBlockState(low.above()).is(ModRegistry.LINE_TANK.get()), "a tank in the hand was not stood on a tank");
+        check(level.getBlockState(low.above()).getValue(LineTankBlock.AXIS) == Direction.Axis.X, "the upper tank does not point the way of the one under it");
+        LineTankBlock.turn(level, low.above(), player);
+        check(level.getBlockState(low).getValue(LineTankBlock.AXIS) == Direction.Axis.Z && level.getBlockState(low.above()).getValue(LineTankBlock.AXIS) == Direction.Axis.Z, "the column did not turn together");
+        check(!level.getBlockState(low).getValue(LineTankBlock.TOP) && level.getBlockState(low.above()).getValue(LineTankBlock.TOP), "turning the column broke how its tanks join");
+        h.succeed();
+    }
+
+    /** Breaking any one cell of a machine of several, as a player in survival does it: the machine drops once. */
+    @GameTest(template = "empty", batch = "floor38")
+    public static void breakingAnyCellOfAMachineDropsItOnce(GameTestHelper h) {
+        var level = h.getLevel();
+        Block[] blocks = {ModRegistry.MILKER.get(), ModRegistry.SHEARER.get(), ModRegistry.EGG_COLLECTOR.get(), ModRegistry.INCUBATOR.get(), ModRegistry.FISHER.get(), ModRegistry.TROUGH_LONG.get(),
+                ModRegistry.LINE_CONSOLE.get(), ModRegistry.AUTO_DOOR.get(), ModRegistry.SLIDING_DOOR.get(), ModRegistry.SLIDING_DOOR_TALL.get(), ModRegistry.ROLLER_SHUTTER.get()};
+        var fake = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(level);
+        fake.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        fake.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        BlockPos floor = h.absolutePos(new BlockPos(3, 1, 3));
+        var room = new net.minecraft.world.phys.AABB(floor).inflate(8);
+        for (BlockPos p : BlockPos.betweenClosed(floor.offset(-3, -1, -3), floor.offset(3, -1, 3))) {
+            level.setBlock(p, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+        }
+        for (Block block : blocks) {
+            for (int cell = 0, cells = 1; cell < cells; cell++) {
+                Player mock = h.makeMockPlayer();
+                mock.setPos(floor.getX() + 0.5, floor.getY(), floor.getZ() + 3.5);
+                mock.setYRot(180);
+                ItemStack item = new ItemStack(block);
+                mock.setItemInHand(InteractionHand.MAIN_HAND, item);
+                item.useOn(new net.minecraft.world.item.context.UseOnContext(mock, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(floor.below()).add(0, 0.5, 0), Direction.UP, floor.below(), false)));
+                java.util.List<BlockPos> made = new java.util.ArrayList<>();
+                for (BlockPos p : BlockPos.betweenClosed(floor.offset(-3, 0, -3), floor.offset(3, 3, 3))) {
+                    if (level.getBlockState(p).is(block)) made.add(p.immutable());
+                }
+                cells = made.size();
+                check(cells > 1, block + " was not put down as a machine of several cells: " + cells);
+                String broken = level.getBlockState(made.get(cell)).toString();
+                fake.gameMode.destroyBlock(made.get(cell));
+                for (BlockPos p : made) check(!level.getBlockState(p).is(block), "a cell of " + block + " was left standing after breaking " + broken);
+                int dropped = 0;
+                for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, room)) {
+                    if (e.getItem().is(block.asItem())) dropped += e.getItem().getCount();
+                    e.discard();
+                }
+                check(dropped == 1, "breaking " + broken + " dropped " + dropped + " of the machine");
+            }
+        }
+        h.succeed();
+    }
+
+    /** An incubator whose left front cell is {@code at} and whose front looks the way given; its other cells lie behind and to the left of that. */
+    private static IncubatorBlockEntity incubator(GameTestHelper h, BlockPos at, Direction front) {
+        floor(h);
+        BlockState state = ModRegistry.INCUBATOR.get().defaultBlockState().setValue(TwoPartBlock.FACING, front.getOpposite());
+        h.getLevel().setBlock(h.absolutePos(at), state, Block.UPDATE_ALL);
+        state.getBlock().setPlacedBy(h.getLevel(), h.absolutePos(at), state, null, ItemStack.EMPTY);
+        return (IncubatorBlockEntity) h.getBlockEntity(at);
+    }
+
+    // Tests of one batch stand so close that their floors overlap: each of these has a batch of its own.
+    private static java.util.List<net.minecraft.world.entity.animal.Chicken> chickens(GameTestHelper h) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Chicken.class, new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(4, 2, 4))).inflate(4.4, 3, 4.4)); // this test's floor, not its neighbours'
+    }
+
+    /** Eggs put in by hand: eight are kept warm at a time, every one hatches, and the chicks are babies in front of the machine. */
+    @GameTest(template = "empty", batch = "floor39", timeoutTicks = 300)
+    public static void incubatorHatchesEveryEgg(GameTestHelper h) {
+        BlockPos at = new BlockPos(3, 1, 3);
+        IncubatorBlockEntity incubator = incubator(h, at, Direction.EAST);
+        int cells = 0;
+        for (BlockPos p : BlockPos.betweenClosed(new BlockPos(1, 1, 1), new BlockPos(5, 1, 5))) {
+            if (h.getBlockState(p).is(ModRegistry.INCUBATOR.get())) cells++;
+        }
+        check(cells == 4 && h.getBlockState(new BlockPos(2, 1, 2)).is(ModRegistry.INCUBATOR.get()), "it should stand on four blocks, behind and beside the one it was put on: " + cells);
+        for (int x = 4; x <= 6; x++) { // a pen in front of it, so the chicks stay where they can be counted
+            for (int z = 1; z <= 4; z++) {
+                if (x == 6 || z == 1 || z == 4) h.setBlock(new BlockPos(x, 1, z), Blocks.GLASS);
+                else h.setBlock(new BlockPos(x, 2, z), Blocks.GLASS); // and a roof: a chick jumps a block high
+            }
+        }
+        chickens(h).forEach(net.minecraft.world.entity.Entity::discard);
+        Player player = h.makeMockPlayer();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EGG, 10));
+        click(h, player, h.absolutePos(new BlockPos(2, 1, 2))); // any of its cells will do
+        check(incubator.waiting().getStackInSlot(0).getCount() == 10, "ten eggs should be in it: " + incubator.waiting().getStackInSlot(0));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
+        click(h, player, h.absolutePos(at));
+        check(player.getMainHandItem().getCount() == 1, "it took wheat for an egg");
+        h.runAfterDelay(25, () -> {
+            check(incubator.warming() == 8 && incubator.waiting().getStackInSlot(0).getCount() == 2, "eight at a time: " + incubator.warming() + " warm, " + incubator.waiting().getStackInSlot(0).getCount() + " waiting");
+            check(chickens(h).isEmpty(), "a chick came before its time");
+            incubator.load(incubator.saveWithoutMetadata());
+            check(incubator.warming() == 8 && incubator.waiting().getStackInSlot(0).getCount() == 2, "saving changed what it holds");
+            incubator.finishNow();
+        });
+        h.runAfterDelay(70, () -> {
+            check(chickens(h).size() == 8, "eight chicks should be out: " + chickens(h).size());
+            check(incubator.warming() == 2 && incubator.waiting().getStackInSlot(0).isEmpty(), "the two that waited should be warm now: " + incubator.warming());
+            incubator.finishNow();
+        });
+        h.runAfterDelay(120, () -> {
+            var chicks = chickens(h);
+            check(chicks.size() == 10 && incubator.hatched() == 10, "ten eggs, ten chicks: " + chicks.size() + ", counted " + incubator.hatched());
+            for (var chick : chicks) {
+                check(chick.isBaby(), "a grown chicken came out of an egg");
+                check(chick.getX() > h.absolutePos(at).getX() + 1, "a chick is not in front of the machine: " + chick.position());
+            }
+            check(incubator.state() == IncubatorBlockEntity.NO_EGGS, "empty, it should say so: " + incubator.state());
+            check(nothingOnTheFloor(h), "something fell on the floor");
+            chicks.forEach(net.minecraft.world.entity.Entity::discard);
+            h.succeed();
+        });
+    }
+
+    /** A hatched egg stays in its shell while the front is blocked or there are enough chickens around; nothing is lost. */
+    @GameTest(template = "empty", batch = "floor40", timeoutTicks = 400)
+    public static void incubatorWaitsForRoomAndForFewerChickens(GameTestHelper h) {
+        BlockPos at = new BlockPos(3, 1, 3), front = new BlockPos(4, 1, 3), other = new BlockPos(4, 1, 2);
+        IncubatorBlockEntity incubator = incubator(h, at, Direction.EAST);
+        for (int x = 0; x <= 8; x++) {
+            for (int z = 0; z <= 8; z++) {
+                if (x == 0 || x == 8 || z == 0 || z == 8) h.setBlock(new BlockPos(x, 1, z), Blocks.GLASS);
+            }
+        }
+        chickens(h).forEach(net.minecraft.world.entity.Entity::discard);
+        h.setBlock(front, Blocks.STONE);
+        h.setBlock(other, Blocks.STONE);
+        incubator.waiting().insertItem(0, new ItemStack(Items.EGG, 2), false);
+        h.runAfterDelay(25, incubator::finishNow);
+        h.runAfterDelay(70, () -> {
+            check(chickens(h).isEmpty() && incubator.warming() == 2, "with the front blocked nothing should come out: " + chickens(h).size());
+            check(incubator.state() == IncubatorBlockEntity.BLOCKED, "a blocked front should be said: " + incubator.state());
+            h.setBlock(other, Blocks.AIR); // one of the two cells at the front is enough
+            int most = FeederConfig.INCUBATOR_MAX_CHICKENS.get();
+            for (int i = 0; i < most; i++) {
+                var hen = h.spawn(EntityType.CHICKEN, new BlockPos(6, 1, 6));
+                hen.setNoAi(true);
+            }
+        });
+        h.runAfterDelay(120, () -> {
+            int most = FeederConfig.INCUBATOR_MAX_CHICKENS.get();
+            check(chickens(h).size() == most && incubator.warming() == 2, "with " + most + " chickens around nothing should come out: " + chickens(h).size());
+            check(incubator.state() == IncubatorBlockEntity.CROWDED, "enough chickens should be said: " + incubator.state());
+            chickens(h).get(0).discard(); // room for one: one comes out, the other goes on waiting
+        });
+        h.runAfterDelay(170, () -> {
+            int most = FeederConfig.INCUBATOR_MAX_CHICKENS.get();
+            check(chickens(h).size() == most && incubator.warming() == 1 && incubator.hatched() == 1, "room for one chick, so one: " + chickens(h).size() + " chickens, " + incubator.warming() + " eggs");
+            chickens(h).forEach(net.minecraft.world.entity.Entity::discard);
+        });
+        h.runAfterDelay(220, () -> {
+            // counted by the machine: the chick itself has had time to hop out over the rim of the pen
+            check(incubator.warming() == 0 && incubator.hatched() == 2, "the last one should be out: " + incubator.warming() + " eggs left, " + incubator.hatched() + " hatched");
+            chickens(h).forEach(net.minecraft.world.entity.Entity::discard);
+            h.succeed();
+        });
+    }
+
+    /** A hopper feeds it and none takes eggs out again; a hand gets them back, and breaking it drops them. */
+    @GameTest(template = "empty", batch = "floor41", timeoutTicks = 300)
+    public static void incubatorIsFedByHoppersAndKeepsItsEggs(GameTestHelper h) {
+        BlockPos at = new BlockPos(3, 2, 3);
+        IncubatorBlockEntity incubator = incubator(h, at, Direction.EAST);
+        chickens(h).forEach(net.minecraft.world.entity.Entity::discard);
+        h.setBlock(at.above(), Blocks.HOPPER.defaultBlockState().setValue(net.minecraft.world.level.block.HopperBlock.FACING, Direction.DOWN));
+        var above = (net.minecraft.world.level.block.entity.HopperBlockEntity) h.getBlockEntity(at.above());
+        above.setItem(0, new ItemStack(Items.EGG, 16));
+        above.setItem(1, new ItemStack(Items.EGG, 4));
+        above.setItem(2, new ItemStack(Items.WHEAT, 3));
+        h.setBlock(at.below(), Blocks.HOPPER.defaultBlockState().setValue(net.minecraft.world.level.block.HopperBlock.FACING, Direction.DOWN));
+        var below = (net.minecraft.world.Container) h.getBlockEntity(at.below());
+        h.runAfterDelay(240, () -> {
+            check(above.countItem(Items.EGG) == 0 && above.countItem(Items.WHEAT) == 3, "the hopper should have put in its eggs and only those: " + inside(above));
+            check(incubator.warming() == 8 && incubator.waiting().getStackInSlot(0).getCount() == 12, "twenty eggs: " + incubator.warming() + " warm, " + incubator.waiting().getStackInSlot(0).getCount() + " waiting");
+            check(below.isEmpty(), "the hopper under it pulled eggs out: " + inside(below));
+            Player player = h.makeMockPlayer();
+            player.setShiftKeyDown(true);
+            click(h, player, h.absolutePos(at));
+            check(player.getInventory().countItem(Items.EGG) == 20, "a hand should get all twenty back: " + player.getInventory().countItem(Items.EGG));
+            check(incubator.warming() == 0 && incubator.waiting().getStackInSlot(0).isEmpty(), "eggs were left in it");
+            incubator.waiting().insertItem(0, new ItemStack(Items.EGG, 40), false);
+            h.setBlock(at.above(), Blocks.AIR);
+            h.setBlock(at.below(), Blocks.AIR);
+            h.getLevel().destroyBlock(h.absolutePos(new BlockPos(2, 2, 2)), false); // the cell furthest from the one that holds them
+            int dropped = 0;
+            for (var e : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(at)).inflate(4))) {
+                if (e.getItem().is(Items.EGG)) dropped += e.getItem().getCount();
+                check(e.getItem().getCount() <= e.getItem().getMaxStackSize(), "a pile bigger than eggs stack: " + e.getItem());
+                e.discard();
+            }
+            check(dropped == 40, "breaking it should drop its forty eggs: " + dropped);
+            for (BlockPos p : BlockPos.betweenClosed(new BlockPos(1, 2, 1), new BlockPos(5, 2, 5))) {
+                check(!h.getBlockState(p).is(ModRegistry.INCUBATOR.get()), "a cell of the machine is left at " + p);
+            }
+            h.succeed();
+        });
+    }
+
+    /** What lies in a trough is what is in it: each food its share, more pieces the more there is, and potions never. */
+    @GameTest(template = "empty", batch = "floor42")
+    public static void troughShowsTheFoodThatIsInIt(GameTestHelper h) {
+        FeedTroughBlockEntity trough = buildTrough(h);
+        check(trough.shownFood(12).isEmpty(), "an empty trough shows food");
+        trough.items().setStackInSlot(0, new ItemStack(ModRegistry.MUTE_POTION.get()));
+        check(trough.shownFood(12).isEmpty(), "a potion is shown as food");
+        trough.items().setStackInSlot(1, new ItemStack(Items.CARROT));
+        check(trough.shownFood(12).size() == 1 && trough.shownFood(12).get(0).is(Items.CARROT), "one carrot, one piece: " + trough.shownFood(12));
+        trough.items().setStackInSlot(1, new ItemStack(Items.CARROT, 4));
+        trough.items().setStackInSlot(2, new ItemStack(Items.WHEAT_SEEDS, 60));
+        var shown = trough.shownFood(12);
+        long carrots = shown.stream().filter(s -> s.is(Items.CARROT)).count(), seeds = shown.stream().filter(s -> s.is(Items.WHEAT_SEEDS)).count();
+        check(shown.size() == 8 && carrots == 1 && seeds == 7, "4 carrots and 60 seeds should lie there as 1 and 7: " + carrots + " and " + seeds);
+        for (int i = 3; i < 9; i++) trough.items().setStackInSlot(i, new ItemStack(Items.WHEAT, 64));
+        check(trough.shownFood(12).size() == 12, "a full trough shows as many pieces as it has room for: " + trough.shownFood(12).size());
+        for (int i = 0; i < 9; i++) trough.items().setStackInSlot(i, ItemStack.EMPTY);
+        h.succeed();
+    }
+
+    /**
+     * Rabbits in a pen of glass panes with a wolf in it. They flee into the blocks the panes are in, where without
+     * help they stay for good, hopping at the glass; put back each time, they are in the open when the wolf is gone.
+     */
+    @GameTest(template = "empty", batch = "floor44", timeoutTicks = 1000)
+    public static void rabbitsDoNotStayInTheBlocksOfGlassPanes(GameTestHelper h) {
+        floor(h);
+        for (int pass = 0; pass < 2; pass++) { // twice: the second time every pane knows its neighbours
+            for (int x = 1; x <= 7; x++) {
+                for (int z = 1; z <= 7; z++) {
+                    for (int y = 1; y <= 2 && (x == 1 || x == 7 || z == 1 || z == 7); y++) {
+                        BlockPos abs = h.absolutePos(new BlockPos(x, y, z));
+                        h.getLevel().setBlock(abs, Block.updateFromNeighbourShapes(Blocks.GLASS_PANE.defaultBlockState(), h.getLevel(), abs), Block.UPDATE_ALL);
+                    }
+                }
+            }
+        }
+        java.util.List<net.minecraft.world.entity.animal.Rabbit> rabbits = new java.util.ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            rabbits.add(h.spawn(EntityType.RABBIT, new BlockPos(3 + i % 3, 1, 3 + i / 3)));
+        }
+        var wolf = h.spawnWithNoFreeWill(EntityType.WOLF, new BlockPos(4, 1, 4));
+        // A hop may end in the block of a pane, and the rabbit is out of it a tick later: none may be found there twice
+        // running. Without the help all eight are, every time.
+        int[] stayed = {0};
+        java.util.Set<net.minecraft.world.entity.animal.Rabbit> seen = new java.util.HashSet<>();
+        h.runAfterDelay(400, wolf::discard);
+        for (int t = 500; t <= 900; t += 50) {
+            h.runAfterDelay(t, () -> {
+                seen.clear();
+                rabbits.stream().filter(r -> SmallAnimalFix.isBarrier(h.getLevel().getBlockState(r.blockPosition()))).forEach(seen::add);
+            });
+            h.runAfterDelay(t + 3, () -> stayed[0] += (int) seen.stream().filter(r -> SmallAnimalFix.isBarrier(h.getLevel().getBlockState(r.blockPosition()))).count());
+        }
+        h.runAfterDelay(950, () -> {
+            check(stayed[0] == 0, "rabbits stayed in the blocks of the panes, seen " + stayed[0] + " times");
+            BlockPos o = h.absolutePos(BlockPos.ZERO);
+            for (var rabbit : rabbits) {
+                check(rabbit.isAlive() && rabbit.getX() > o.getX() + 1.5 && rabbit.getX() < o.getX() + 7.5 && rabbit.getZ() > o.getZ() + 1.5 && rabbit.getZ() < o.getZ() + 7.5,
+                        "a rabbit got through the glass: " + rabbit.position().subtract(o.getX(), o.getY(), o.getZ()));
+                rabbit.discard();
+            }
+            h.succeed();
+        });
     }
 }

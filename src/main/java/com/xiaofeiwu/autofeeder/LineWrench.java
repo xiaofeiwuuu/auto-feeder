@@ -20,7 +20,7 @@ public final class LineWrench extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
-        for (int i = 1; i <= 3; i++)
+        for (int i = 1; i <= 4; i++)
             lines.add(Component.translatable("info.autofeeder.wrench." + i).withStyle(ChatFormatting.GRAY));
     }
 
@@ -49,6 +49,13 @@ public final class LineWrench extends Item {
                 fridge.setStockLimit(next);
             }
             player.displayClientMessage(fridge.stockMessage(), true);
+            return InteractionResult.CONSUME;
+        }
+        if (player.isShiftKeyDown() && (state.hasProperty(LineUnitBlock.FACING) && block instanceof LineUnitBlock || block instanceof LineTankBlock)) {
+            if (player.mayBuild() && level.mayInteract(player, pos)) {
+                if (block instanceof LineTankBlock) LineTankBlock.turn(level, pos, player);
+                else LineUnitBlock.turn(level, pos, player);
+            }
             return InteractionResult.CONSUME;
         }
         if (block instanceof LineConsoleBlock)

@@ -57,19 +57,19 @@ public final class ModRegistry {
     public static final RegistryObject<Item> LINE_RAIL_ITEM = ITEMS.register("line_rail",
             () -> new BlockItem(LINE_RAIL.get(), new Item.Properties()));
     public static final RegistryObject<Block> LINE_MOTOR = BLOCKS.register("line_motor",
-            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.MOTOR));
+            () -> new LineUnitBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.MOTOR));
     public static final RegistryObject<Item> LINE_MOTOR_ITEM = ITEMS.register("line_motor",
             () -> new BlockItem(LINE_MOTOR.get(), new Item.Properties()));
     public static final RegistryObject<Block> LINE_GRABBER = BLOCKS.register("line_grabber",
-            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.GRABBER));
+            () -> new LineUnitBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.GRABBER));
     public static final RegistryObject<Item> LINE_GRABBER_ITEM = ITEMS.register("line_grabber",
             () -> new BlockItem(LINE_GRABBER.get(), new Item.Properties()));
     public static final RegistryObject<Block> LINE_BLADE = BLOCKS.register("line_blade",
-            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.BLADE));
+            () -> new LineUnitBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.BLADE));
     public static final RegistryObject<Item> LINE_BLADE_ITEM = ITEMS.register("line_blade",
             () -> new BlockItem(LINE_BLADE.get(), new Item.Properties()));
     public static final RegistryObject<Block> LINE_ARM = BLOCKS.register("line_arm",
-            () -> new LineBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.ARM));
+            () -> new LineUnitBlock(BlockBehaviour.Properties.of().strength(2.0F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops(), LineBlock.Kind.ARM));
     public static final RegistryObject<Item> LINE_ARM_ITEM = ITEMS.register("line_arm",
             () -> new BlockItem(LINE_ARM.get(), new Item.Properties()));
     public static final RegistryObject<Block> LINE_CONSOLE = BLOCKS.register("line_console",
@@ -151,6 +151,13 @@ public final class ModRegistry {
             () -> new StandBlock(machineProps(), MilkerBlockEntity::new, ModRegistry::milkerType, false));
     public static final RegistryObject<Block> EGG_COLLECTOR = BLOCKS.register("egg_collector",
             () -> new EggCollectorBlock(machineProps(), EggCollectorBlockEntity::new, ModRegistry::eggType));
+
+    public static final RegistryObject<Block> INCUBATOR = BLOCKS.register("incubator",
+            () -> new IncubatorBlock(machineProps().sound(SoundType.WOOD)));
+    public static final RegistryObject<Item> INCUBATOR_ITEM = ITEMS.register("incubator",
+            () -> new BlockItem(INCUBATOR.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<IncubatorBlockEntity>> INCUBATOR_BE = BLOCK_ENTITIES.register("incubator",
+            () -> BlockEntityType.Builder.of(IncubatorBlockEntity::new, INCUBATOR.get()).build(null));
 
     public static final RegistryObject<Block> TRASH_CAN = BLOCKS.register("trash_can",
             () -> new TrashCanBlock(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).sound(SoundType.METAL).noOcclusion().requiresCorrectToolForDrops()));
@@ -265,6 +272,7 @@ public final class ModRegistry {
             event.accept(SHEARER_ITEM);
             event.accept(MILKER_ITEM);
             event.accept(EGG_COLLECTOR_ITEM);
+            event.accept(INCUBATOR_ITEM);
             event.accept(LINE_RAIL_ITEM);
             event.accept(LINE_MOTOR_ITEM);
             event.accept(LINE_GRABBER_ITEM);

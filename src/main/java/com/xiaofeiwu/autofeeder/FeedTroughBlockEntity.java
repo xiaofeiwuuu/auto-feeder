@@ -92,8 +92,58 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
         return isFeed(stack) || stack.is(ModRegistry.MUTE_POTION.get());
     }
 
-    private static boolean isFeed(ItemStack stack) {
+    static boolean isFeed(ItemStack stack) {
         return stack.is(ModRegistry.FEED_TAG);
+    }
+
+    /** How many pieces show {@code count} items, in a trough with room for {@code most} pieces. */
+    static int pieces(int count, int most) {
+        return count <= 0 ? 0 : Math.min(most, (int) Math.ceil(Math.sqrt(count)));
+    }
+
+    /**
+     * Which stack each piece shows. Every food in the trough gets a piece while there are pieces for all, and the
+     * rest go by how much of each there is; they take turns through the pile, so that a trough of mostly wheat with
+     * a few carrots looks like that, and the carrots are not all under the wheat.
+     */
+    List<ItemStack> shownFood(int most) {
+        List<ItemStack> foods = new ArrayList<>();
+        int total = 0;
+        for (int i = 0; i < items.getSlots(); i++) {
+            ItemStack stack = items.getStackInSlot(i);
+            if (isFeed(stack)) {
+                foods.add(stack);
+                total += stack.getCount();
+            }
+        }
+        int n = pieces(total, most);
+        int[] share = new int[foods.size()];
+        int given = 0;
+        for (int i = 0; i < share.length && n >= share.length; i++, given++) {
+            share[i] = 1;
+        }
+        for (; given < n; given++) {
+            int best = 0;
+            for (int i = 1; i < share.length; i++) {
+                if (foods.get(i).getCount() * (share[best] + 1L) > foods.get(best).getCount() * (share[i] + 1L)) {
+                    best = i;
+                }
+            }
+            share[best]++;
+        }
+        List<ItemStack> out = new ArrayList<>();
+        int[] used = new int[share.length];
+        for (int k = 0; k < n; k++) {
+            int next = -1;
+            for (int i = 0; i < share.length; i++) { // the food that is furthest behind its share
+                if (used[i] < share[i] && (next < 0 || (2L * used[i] + 1) * share[next] < (2L * used[next] + 1) * share[i])) {
+                    next = i;
+                }
+            }
+            used[next]++;
+            out.add(foods.get(next));
+        }
+        return out;
     }
 
     /** Food only: a trough with nothing but potions in it looks empty and does not feed. */
@@ -790,6 +840,12 @@ public class FeedTroughBlockEntity extends BlockEntity implements InfoSource {
             w.pausedUntil = wt.getLong("PausedUntil");
             watches.put(type, w);
         }
+    }
+
+    /** The food drawn in a long trough lies over both of its blocks, and this is the entity of only one. */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(1, 0, 1);
     }
 
     /** Everything goes to the client: a few stacks and a few numbers, and the client shows them when you look. */

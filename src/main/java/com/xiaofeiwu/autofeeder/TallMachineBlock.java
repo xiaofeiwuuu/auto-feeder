@@ -166,6 +166,11 @@ public class TallMachineBlock extends MachineBlock {
                 Block.dropResources(os, level, origin, level.getBlockEntity(origin), player, player.getMainHandItem());
             }
         }
+        BlockState first = level.getBlockState(origin);
+        if (!origin.equals(pos) && first.is(this)) { // the origin first, or the cells falling apart around it make it drop again
+            level.setBlock(origin, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+            level.levelEvent(player, 2001, origin, Block.getId(first));
+        }
         for (Part part : Part.values()) {
             for (Layer layer : Layer.values()) {
                 BlockPos p = cell(origin, d, part, layer);

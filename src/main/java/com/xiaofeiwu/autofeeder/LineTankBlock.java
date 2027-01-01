@@ -38,15 +38,18 @@ public class LineTankBlock extends BaseEntityBlock {
 
     static final BooleanProperty TOP = BooleanProperty.create("top");
     static final BooleanProperty BOTTOM = BooleanProperty.create("bottom");
+    /** The way its two taps point. Tanks stood on one another all point the same way. */
+    static final net.minecraft.world.level.block.state.properties.EnumProperty<Direction.Axis> AXIS =
+            net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS;
 
     public LineTankBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(TOP, true).setValue(BOTTOM, true));
+        registerDefaultState(defaultBlockState().setValue(TOP, true).setValue(BOTTOM, true).setValue(AXIS, Direction.Axis.Z)); // Z: as all of them stood before they could be turned
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(TOP, BOTTOM);
+        builder.add(TOP, BOTTOM, AXIS);
     }
 
     static BlockState connected(BlockState state, LevelAccessor level, BlockPos pos) {
@@ -56,7 +59,32 @@ public class LineTankBlock extends BaseEntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        return connected(defaultBlockState(), ctx.getLevel(), ctx.getClickedPos());
+        Direction.Axis axis = ctx.getHorizontalDirection().getAxis(); // a tap towards whoever puts it down
+        for (Direction d : new Direction[]{Direction.DOWN, Direction.UP}) {
+            BlockState other = ctx.getLevel().getBlockState(ctx.getClickedPos().relative(d));
+            if (other.is(this)) {
+                axis = other.getValue(AXIS);
+                break;
+            }
+        }
+        return connected(defaultBlockState().setValue(AXIS, axis), ctx.getLevel(), ctx.getClickedPos());
+    }
+
+    /** Turns the whole column a quarter, as the wrench does. */
+    static void turn(Level level, BlockPos pos, Player player) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof LineTankBlock)) {
+            return;
+        }
+        Direction.Axis axis = state.getValue(AXIS) == Direction.Axis.Z ? Direction.Axis.X : Direction.Axis.Z;
+        BlockPos at = pos;
+        while (level.getBlockState(at.below()).is(state.getBlock())) {
+            at = at.below();
+        }
+        for (; level.getBlockState(at).is(state.getBlock()); at = at.above()) {
+            level.setBlock(at, level.getBlockState(at).setValue(AXIS, axis), Block.UPDATE_ALL);
+        }
+        player.displayClientMessage(Component.translatable("message.autofeeder.tank.turned." + axis.getName()), true);
     }
 
     @Override
@@ -106,11 +134,14 @@ public class LineTankBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(pos) instanceof LineTankBlockEntity tank)) {
             return InteractionResult.PASS;
         }
+        ItemStack held = player.getItemInHand(hand);
+        if (held.getItem() instanceof net.minecraft.world.item.BlockItem) {
+            return InteractionResult.PASS; // a tank in the hand is a tank to stand on this one, standing or sneaking
+        }
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }
         IFluidHandler all = tank.column();
-        ItemStack held = player.getItemInHand(hand);
         FluidStack inside = all.getFluidInTank(0);
         if (held.is(Items.BUCKET)) { // a bucketful out
             FluidStack out = all.drain(FluidType.BUCKET_VOLUME, IFluidHandler.FluidAction.SIMULATE);

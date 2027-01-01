@@ -18,6 +18,8 @@ public final class FeederConfig {
     public static final ForgeConfigSpec.IntValue MACHINE_INTERVAL_TICKS;
     public static final ForgeConfigSpec.IntValue MACHINE_MAX_PER_CYCLE;
     public static final ForgeConfigSpec.IntValue MILK_COOLDOWN_SECONDS;
+    public static final ForgeConfigSpec.IntValue INCUBATOR_SECONDS;
+    public static final ForgeConfigSpec.IntValue INCUBATOR_MAX_CHICKENS;
     public static final ForgeConfigSpec.IntValue FISHER_INTERVAL_TICKS;
     public static final ForgeConfigSpec.IntValue FISHER_SEATED_INTERVAL_TICKS;
     public static final ForgeConfigSpec.IntValue FISHER_MIN_WATER;
@@ -36,6 +38,7 @@ public final class FeederConfig {
     public static final ForgeConfigSpec.IntValue MUTE_RADIUS;
     public static final ForgeConfigSpec.IntValue MUTES_PER_POTION;
     public static final ForgeConfigSpec.BooleanValue COLLECT_XP;
+    public static final ForgeConfigSpec.BooleanValue FREE_SMALL_ANIMALS;
     public static final ForgeConfigSpec.BooleanValue PAUSE_WHEN_BREEDING_FAILS;
     public static final ForgeConfigSpec.IntValue MAX_STORED_XP;
 
@@ -62,6 +65,10 @@ public final class FeederConfig {
                 .defineInRange("machineMaxPerCycle", 4, 1, 16);
         MILK_COOLDOWN_SECONDS = b.comment("A cow or goat a milker has milked is not milked again by any milker for this many seconds (300 = 5 minutes; 0 = no wait).")
                 .defineInRange("milkCooldownSeconds", 300, 0, 7200);
+        INCUBATOR_SECONDS = b.comment("Seconds an incubator keeps an egg warm before it hatches (300 = 5 minutes). Every egg hatches.")
+                .defineInRange("incubatorSeconds", 300, 5, 7200);
+        INCUBATOR_MAX_CHICKENS = b.comment("An incubator lets no chick out while this many chickens (chicks included) are within machineRange of it; the eggs wait in their shells. Protects server performance.")
+                .defineInRange("incubatorMaxChickens", 24, 1, 256);
         FISHER_INTERVAL_TICKS = b.comment("Ticks between two catches of the auto fisher on its own (500 = 25 s). Each level of Lure on the rod shortens it by 100 ticks, never below 100.")
                 .defineInRange("fisherIntervalTicks", 500, 100, 24000);
         FISHER_SEATED_INTERVAL_TICKS = b.comment("The same while somebody sits on its stool (200 = 10 s). Lure shortens it too.")
@@ -100,6 +107,9 @@ public final class FeederConfig {
         PAUSE_WHEN_BREEDING_FAILS = b.comment("Stop feeding a species for 10 minutes when it was fed twice in a row and no baby came of it "
                         + "(another mod's breeding cap, or animals that cannot reach each other). Saves the food; the trough says so when you look at it.")
                 .define("pauseWhenBreedingFails", true);
+        FREE_SMALL_ANIMALS = b.comment("Rabbits, chicks and other animals narrow enough to slip into the block of a glass pane, iron bars, a fence or a wall "
+                        + "are put back on their own side of it. Without this they hop at the barrier for good and no trough or monitor can reach them.")
+                .define("freeSmallAnimals", true);
         COLLECT_XP = b.comment("Absorb the XP orbs dropped by breeding (only shortly after a feeding round) and hand them out on right-click.")
                 .define("collectXp", true);
         MAX_STORED_XP = b.comment("How many XP points one trough can hold. A full trough leaves new orbs on the ground.")

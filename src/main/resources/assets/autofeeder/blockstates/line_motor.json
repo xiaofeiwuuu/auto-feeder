@@ -1,8 +1,38 @@
 {
  "multipart": [
   {
+   "when": {
+    "facing": "north"
+   },
    "apply": {
     "model": "autofeeder:block/line_motor"
+   }
+  },
+  {
+   "when": {
+    "facing": "east"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_motor",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "facing": "south"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_motor",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "facing": "west"
+   },
+   "apply": {
+    "model": "autofeeder:block/line_motor",
+    "y": 270
    }
   },
   {
